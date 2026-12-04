@@ -113,13 +113,20 @@ def open_images(stage, records, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", choices=["kaggle", "open-images"])
+    parser.add_argument("source", choices=["kaggle", "open-images", "roboflow-fruits"])
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, help="Local Kaggle ZIP from the source page")
+    parser.add_argument("--archive", type=Path, help="Official local Kaggle or Roboflow ZIP")
+    parser.add_argument("--version", type=int, choices=[1], help="Version of 572_FRUITS_VEGETABLES")
+    parser.add_argument("--approved", type=Path, help="Reviewed Roboflow member list and archive SHA-256")
     parser.add_argument("--per-class", type=int, default=25)
     args = parser.parse_args()
-    if args.archive is not None and args.source != "kaggle":
-        parser.error("--archive only applies to kaggle")
+    roboflow = args.source == "roboflow-fruits"
+    if roboflow and (args.archive is None or args.version is None):
+        parser.error("roboflow-fruits requires --archive and --version")
+    if not roboflow and (args.version is not None or args.approved is not None):
+        parser.error("--version and --approved only apply to roboflow-fruits")
+    if args.archive is not None and args.source == "open-images":
+        parser.error("--archive only applies to kaggle and roboflow-fruits")
     output = args.out.resolve()
     if args.per_class <= 0 or output.exists():
         parser.error("--per-class must be positive and --out must be new")
@@ -131,13 +138,21 @@ def main():
         records = []
         if args.source == "kaggle":
             kaggle(stage, records, args.archive)
-        else:
+        elif args.source == "open-images":
             open_images(stage, records, args.per_class)
-        if not records:
-            raise ValueError("No matching public images")
-        write_manifest(stage / "manifest.jsonl", records)
+        else:
+            from .roboflow import import_fruits
+
+            import_fruits(stage, records, args.archive, args.version, args.approved)
+        if roboflow and args.approved is None:
+            print("Review audit.json, images and labels before generating a train manifest")
+        else:
+            if not records:
+                raise ValueError("No matching public images")
+            write_manifest(stage / "manifest.jsonl", records)
         stage.rename(output)
-    print(f"{args.source}: {len(records)} images")
+    if records:
+        print(f"{args.source}: {len(records)} images")
 
 
 if __name__ == "__main__":

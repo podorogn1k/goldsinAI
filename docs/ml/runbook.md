@@ -1,6 +1,6 @@
 # ML-пайплайн на третьем компьютере
 
-Начальные веса — Ultralytics YOLO11n detect, `yolo11n.pt` из релиза
+Начальные веса — Ultralytics YOLO11n и YOLO11s detect, `yolo11n.pt` и `yolo11s.pt` из релиза
 [v8.3.0](https://github.com/ultralytics/assets/releases/tag/v8.3.0).
 Для приложения используйте дообученные четырёхклассовые `best.pt` и порог из
 итогового `frozen.json`. [Контракт детектора](../detection-contract.md).
@@ -20,6 +20,8 @@ python -m pip check
 python -m unittest discover -s tests/ml -v
 New-Item -ItemType Directory -Force ../goldsin-artifacts | Out-Null
 curl.exe --fail --location https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt --output ../goldsin-artifacts/yolo11n.pt
+curl.exe --fail --location https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt --output ../goldsin-artifacts/yolo11s.pt
+Get-FileHash ../goldsin-artifacts/yolo11n.pt, ../goldsin-artifacts/yolo11s.pt
 python -m pip freeze | Out-File -Encoding utf8 ../goldsin-artifacts/environment.txt
 ```
 
@@ -27,7 +29,7 @@ python -m pip freeze | Out-File -Encoding utf8 ../goldsin-artifacts/environment.
 совместимые колёса той же пары PyTorch и torchvision по
 [инструкции PyTorch](https://pytorch.org/get-started/previous-versions/#v271)
 и проверьте `python -c "import torch; print(torch.cuda.is_available(), torch.version.cuda)"`.
-Для GPU передайте `--device 0` в обучении и в обоих прогонах оценки. CPU служит
+Для GPU передайте `--device 0` в обучении и прогонах оценки. CPU служит
 запасным вариантом. Совместимость с GPU третьего компьютера зависит от его драйвера.
 
 Храните данные, веса, отчёты и окружение локально вне checkout или в общей
@@ -35,6 +37,11 @@ python -m pip freeze | Out-File -Encoding utf8 ../goldsin-artifacts/environment.
 весов, манифесты, `environment.txt`, конфигурацию запуска и хеш коммита.
 Используйте доверенные `.pt`: загрузчик PyTorch может исполнять содержимое
 контрольной точки.
+
+SHA-256 файлов, скачанных из указанного релиза:
+
+- `yolo11n.pt` — `0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1`
+- `yolo11s.pt` — `85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`
 
 ## Данные
 
@@ -90,6 +97,59 @@ python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifact
 было удалить осознанно. Доступ к данным и весам предоставляйте с учётом
 их лицензий. [Лицензирование Ultralytics](https://www.ultralytics.com/license).
 
+### Roboflow 572_FRUITS_VEGETABLES — ML DataTrain
+
+Карточка проекта указывает MIT, 6 965 изображений в разделе Images и 32
+класса, включая apple, banana, pear и orange. Roboflow связывает
+11 489 записей с версией 1. Доступную часть train, аугментации, происхождение
+снимков и число пригодных уникальных кадров предстоит проверить по ZIP и
+материалам источника.
+[Карточка проекта](https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables).
+
+[На странице версии 1](https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables/dataset/1) выберите
+Download → YOLOv11 → Download ZIP. При запросе войдите в Roboflow.
+Храните ZIP, уведомление MIT и материалы аудита вне Git. Импорт работает
+с локальным экспортом, поэтому API-ключ для команд ниже не нужен.
+
+```powershell
+python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts/572-fruits-vegetables-v1.zip --out ../goldsin-artifacts/fruits-review
+```
+
+Первый запуск создаёт каталог для просмотра с `audit.json`, изображениями и
+пересчитанными метками. Он читает только исходный train. Классы сопоставляются
+по именам в `data.yaml`. Из смешанных кадров сохраняются только рамки четырёх
+целевых классов. Исключённые метки видны в `excluded_labels`. Кадры без целевых
+рамок или с отсутствующей, повторной либо некорректной разметкой отклоняются.
+В отчёте указаны группы имён
+до суффикса `.rf.` и количество точных копий по декодированным пикселям.
+Группа имени помогает найти варианты. Она может пропустить переименованные копии.
+
+Просмотрите кандидатов вместе с рамками. Исключите пропущенные фрукты,
+дублирующие рамки, нарезанные фрукты, изображения на упаковках и спорные кадры.
+Отдельно проверьте смешанные кадры с меткой `oren`. Она исключается при
+сопоставлении классов. Если кадр содержит неразмеченный апельсин, исключите
+его из текущего импорта.
+Проверьте похожие кадры и совпадения с Kaggle, Open Images и собственной
+съёмкой, особенно с validation. Оставляйте один пригодный кадр на оригинал.
+В материалах аудита запишите доступные сведения об авторе и источнике
+кадра, причины исключений и преобразования. Сохраните авторство ML DataTrain,
+ссылку на версию и уведомление MIT из экспорта.
+
+Сохраните `fruits-approved.json` с `archive_sha256` из `audit.json`
+и массивом `approved` из значений `member` только у проверенных кадров.
+Пример элемента массива — `"train/images/photo_jpg.rf.example.jpg"`.
+Повторный импорт сверяет SHA-256 и отклоняет точные копии и варианты одной
+группы имён среди одобренных кадров. При объединении проверяются также
+точные пиксельные совпадения с остальными источниками.
+
+```powershell
+python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts/572-fruits-vegetables-v1.zip --approved ../goldsin-artifacts/fruits-approved.json --out ../goldsin-artifacts/fruits
+python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/kaggle/manifest.jsonl ../goldsin-artifacts/oid/manifest.jsonl ../goldsin-artifacts/fruits/manifest.jsonl --out ../goldsin-artifacts/merged-fruits
+```
+
+Фактический ZIP Roboflow в этой проверке получить не удалось. До обучения
+проверьте экспорт, происхождение кадров и итоговую статистику после аудита.
+
 ## Обучение и дообучение
 
 Запускайте только по готовности данных. Начальный запуск использует публичные
@@ -107,6 +167,37 @@ python -m ml.train --manifest ../goldsin-artifacts/merged/manifest.jsonl --weigh
 записывает `fit/args.yaml`, `fit/results.csv`, веса `best.pt` и `last.pt`.
 Рядом сохраняются версия кода, хеши входных файлов, конфигурация и отчёт
 проверки. Для копии исходников без Git передайте `--code-version <SHA>`.
+
+Для сравнения двух моделей один раз подготовьте `merged-fruits` и используйте
+один checkout, окружение и устройство. На каждом этапе используйте одинаковые
+гиперпараметры, манифест и порядок кадров. После каждого запуска сверяйте
+хеши манифеста и образцов в `run.json`. Выходы разделены по модели и этапу.
+
+```powershell
+$artifacts = "../goldsin-artifacts"
+$manifest = "$artifacts/merged-fruits/manifest.jsonl"
+$device = "cpu"
+$common = @("--manifest", $manifest, "--device", $device, "--batch", "8", "--imgsz", "640", "--seed", "42", "--workers", "0")
+foreach ($model in @("yolo11n", "yolo11s")) {
+    $run = "$artifacts/compare-$model"
+    python -m ml.train @common --weights "$artifacts/$model.pt" --out "$run/initial" --epochs 50
+    if ($LASTEXITCODE -ne 0) { throw "Initial training failed for $model" }
+    python -m ml.train @common --weights "$run/initial/fit/weights/best.pt" --out "$run/final" --epochs 20 --own-only
+    if ($LASTEXITCODE -ne 0) { throw "Fine-tuning failed for $model" }
+    python -m ml.evaluate val --manifest $manifest --device $device --weights "$run/final/fit/weights/best.pt" --frozen "$run/frozen.json" --out "$run/val.json"
+    if ($LASTEXITCODE -ne 0) { throw "Validation failed for $model" }
+}
+python -m ml.compare --yolo11n "$artifacts/compare-yolo11n/val.json" --yolo11s "$artifacts/compare-yolo11s/val.json" --out "$artifacts/comparison.json"
+```
+
+Сравнение проверяет совпадение хешей изображений и меток собственного
+validation и настроек инференса. Каждый порог подбирается на этом же
+validation. Побеждает максимальный Macro F1, при равенстве — более высокий
+mAP50:95, затем меньшая общая MAE подсчёта и, при полном равенстве, YOLO11n.
+Отчёт содержит обязательные метрики и скорость обеих моделей. До открытия
+organizer сохраните `comparison.json`, выбранные `final/fit/weights/best.pt`,
+`frozen.json`, их SHA-256 и версию кода. В последующих командах batch и
+organizer подставьте веса и `frozen.json` из каталога выбранной модели.
 
 ## Оценка и пакетный прогон
 
@@ -142,6 +233,14 @@ python -m ml.evaluate organizer --manifest ../goldsin-artifacts/organizer.jsonl 
 и прозрачный PNG в вебе и пакетном прогоне перед сдачей.
 
 ## Проверено при подготовке
+
+В обновлении с Fruits и YOLO11s прошли девять тестов на Windows с Python
+3.12.0, включая импорт искусственного ZIP и сравнение отчётов. Оба
+официальных checkpoint загружены и выполнили пробный инференс на CPU.
+Проверка `pip check` прошла. Обучение и оценку реального validation в этом
+обновлении не запускали.
+
+Предыдущая проверка YOLO11n:
 
 Windows, Python 3.12.14, PyTorch 2.7.1+cpu и Ultralytics 8.3.228.
 Прошли семь автоматических тестов и проверка зависимостей pip.

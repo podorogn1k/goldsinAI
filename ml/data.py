@@ -35,13 +35,17 @@ def write_manifest(path, rows):
 
 
 def labels(path):
+    return parse_labels(Path(path).read_text(encoding="utf-8-sig"), path)
+
+
+def parse_labels(text, path, mapping=NAMES):
     result = []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         try:
             index, x, y, w, h = line.split()
             index = int(index)
             x, y, w, h = map(float, (x, y, w, h))
-            if index not in NAMES or not all(math.isfinite(v) for v in (x, y, w, h)):
+            if index not in mapping or not all(math.isfinite(v) for v in (x, y, w, h)):
                 raise ValueError
             if (not 0 < w <= 1 or not 0 < h <= 1 or
                     not 0 <= x <= 1 or not 0 <= y <= 1 or
@@ -55,6 +59,10 @@ def labels(path):
         except ValueError as error:
             raise ValueError(f"{path}:{number}: invalid or duplicate YOLO box") from error
     return result
+
+
+def pixel_digest(image):
+    return sha256(f"{image.width}x{image.height}:".encode() + image.tobytes()).hexdigest()
 
 
 def inspect(rows, *, unassigned=False):
@@ -86,7 +94,7 @@ def inspect(rows, *, unassigned=False):
         if (row["source"] == "organizer") != (part == "organizer"):
             raise ValueError(f"Organizer images require separate source and split: {path}")
         series[(row["source"], row["series"])].add(part)
-        digest = sha256(f"{image.width}x{image.height}:".encode() + image.tobytes()).hexdigest()
+        digest = pixel_digest(image)
         if digest in hashes:
             raise ValueError(f"Duplicate decoded image: {path} and {hashes[digest]}")
         hashes[digest] = path
@@ -182,6 +190,8 @@ def materialize(rows, output):
             records.append({**{k: row[k] for k in ("split", "source", "series")},
                             "image": image.as_posix(), "label": label.as_posix(),
                             "original_image": row.get("original_image", source.name)})
+            if "provenance" in row:
+                records[-1]["provenance"] = row["provenance"]
         write_manifest(stage / "manifest.jsonl", records)
         stage.rename(output)
 

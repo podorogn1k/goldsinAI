@@ -142,6 +142,8 @@ def main():
     if args.out.exists() or args.out.resolve() == args.frozen.resolve():
         parser.error("--out must be a new file distinct from --frozen")
     all_rows = read_manifest(args.manifest)
+    if args.split == "val" and any(row["split"] == "organizer" for row in all_rows):
+        raise ValueError("Keep organizer data separate from validation")
     inspect(all_rows)
     rows = [row for row in all_rows if row["split"] == args.split]
     if args.split == "organizer":
@@ -181,6 +183,10 @@ def main():
                          "detections": detections}
                         for row, (_, detections) in zip(rows, actual)],
     }
+    if args.split == "val":
+        report["validation_samples"] = [
+            {"image": digest(row["image"]), "label": digest(row["label"])} for row in rows
+        ]
     with args.out.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     if args.split == "val":
