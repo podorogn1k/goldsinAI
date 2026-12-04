@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#157449">
+  <meta name="description" content="goldsinAI — локальное распознавание фруктов на фотографии. Подсчёт объектов, сохранение результатов, история и экспорт.">
+  <title>goldsinAI — фрукты в фокусе</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+  <svg class="svg-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="icon-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></symbol>
+    <symbol id="icon-scan" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10M12 7v10"/></symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 7.1M3 4v7h7m2-4v5l3 2"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5m-4-5a8 8 0 0 1 13-2l2 2M4 17l2 2a8 8 0 0 0 13-2"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="icon-apple" viewBox="0 0 32 32"><path d="M16 10c-3-4-10-3-11 3-2 7 3 14 7 14 2 0 3-1 4-1s2 1 4 1c4 0 9-7 7-14-1-6-8-7-11-3Z"/><path d="M16 10c0-4-1-6-3-7m3 4c1-4 4-5 8-4-1 4-4 5-8 4Z"/></symbol>
+    <symbol id="icon-banana" viewBox="0 0 32 32"><path d="M7 5c1 10 5 15 13 14 3 0 5-1 7-3-1 9-9 13-16 9C4 21 3 12 5 5Z"/><path d="M7 5V2m19 14 3-1M7 10c2 11 8 16 16 11"/></symbol>
+    <symbol id="icon-pear" viewBox="0 0 32 32"><path d="M12 9c-1 6-7 8-7 14 0 5 5 6 11 6s11-1 11-6c0-6-6-8-7-14-1-5-7-5-8 0Z"/><path d="M16 6V2m1 4c1-4 4-5 7-4-1 3-4 4-7 4Z"/></symbol>
+    <symbol id="icon-orange" viewBox="0 0 32 32"><circle cx="16" cy="18" r="11"/><path d="M16 7V3m1 3c1-4 5-5 8-3-2 3-5 4-8 3M9 16c.5-2 1.5-3 3-4"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#analysis" aria-label="goldsinAI — главная">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#16754c"/><path d="M12 22c0-7 6-11 15-10 1 9-4 15-11 15" fill="#b9ec98"/><path d="m12 29 11-12m-7 7v-5m0 5h5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="brand-name">goldsin<span>AI</span></span>
+      </a>
+      <nav class="main-navigation" role="tablist" aria-label="Разделы приложения">
+        <button id="analysis-tab" class="nav-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="analysis-view"><svg class="icon" aria-hidden="true"><use href="#icon-scan"/></svg>Анализ фото</button>
+        <button id="history-tab" class="nav-tab" type="button" role="tab" aria-selected="false" aria-controls="history-view" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-history"/></svg>История<span id="history-nav-count" class="nav-count">0</span></button>
+      </nav>
+      <div id="model-status" class="model-status" data-state="loading" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="model-status-label">Проверяем модель</span></div>
+    </div>
+  </header>
+
+  <main id="main" class="page-shell">
+    <div id="demo-banner" class="notice notice-demo" role="status" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><strong>Демонстрационный режим — результаты условные</strong><p>Этот режим предназначен для проверки интерфейса. Он не распознаёт содержимое фотографии.</p></div></div>
+    <div id="model-notice" class="notice notice-model" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><strong id="model-notice-title">Детектор пока не подключён</strong><p id="model-notice-text"></p></div><button id="refresh-health" class="button button-quiet button-small" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Проверить</button></div>
+
+    <section id="analysis-view" role="tabpanel" aria-labelledby="analysis-tab">
+      <div class="page-introduction">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-line"></span>Фрукты в фокусе</p>
+          <h1>Один снимок.<br><span>Всё по полочкам.</span></h1>
+          <p class="lead">Находите фрукты на фотографии, считайте<br class="desktop-break"> и сохраняйте результаты в одном месте.</p>
+          <div class="intro-tags"><span>4 вида фруктов</span><span>JPEG и PNG</span><span>Локальная обработка</span></div>
+        </div>
+        <div class="intro-art" aria-hidden="true">
+          <svg viewBox="0 0 320 210" fill="none">
+            <path d="M51 148c-21-19-24-49-9-75s40-25 62-29c31-5 48-30 78-22 26 7 24 26 53 34 31 8 63 21 59 51-4 34-48 61-86 66-57 8-116 14-157-25Z" fill="#e2f1e8"/>
+            <ellipse cx="163" cy="169" rx="107" ry="13" fill="#d4e4dd"/>
+            <path d="M111 103c-13-13-33-6-36 11-3 24 12 44 24 43 7 0 9-3 13-3s9 3 14 2c14-2 25-26 20-44-5-19-25-23-35-9Z" fill="#e8736e"/>
+            <path d="M110 100c0-12-3-16-8-20" stroke="#526a43" stroke-width="4" stroke-linecap="round"/>
+            <path d="M111 93c7-13 18-14 29-8-7 11-18 13-29 8Z" fill="#5b9e68"/>
+            <path d="M193 75c-1 26-30 33-27 56 2 17 20 24 37 21 21-4 34-17 26-34-8-17-24-21-25-43-1-10-10-10-11 0Z" fill="#b4cd72"/>
+            <path d="M199 70c-2-10 0-16 5-21" stroke="#647947" stroke-width="4" stroke-linecap="round"/>
+            <path d="M203 63c3-10 12-13 21-10-4 9-11 12-21 10Z" fill="#5b9e68"/>
+            <circle cx="154" cy="146" r="29" fill="#efab59"/>
+            <path d="M141 136c1-4 4-7 8-8" stroke="#ffe0b6" stroke-width="4" stroke-linecap="round"/>
+            <path d="M246 126c1 17-11 31-31 34 18 12 44 0 47-19l-16-15Z" fill="#edcb65"/>
+            <path d="m246 127-1-7m16 21 4-3" stroke="#8f854b" stroke-width="3" stroke-linecap="round"/>
+            <path d="M62 88V69h19m153 19V69h-19M62 149v19h19m153-19v19h-19" stroke="#237c55" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="219" y="34" width="48" height="27" rx="10" fill="#fff" stroke="#d5e5dd"/><path d="m230 47 5 5 10-11" stroke="#237c55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <div id="analysis-error" class="inline-error" role="alert" hidden></div>
+      <div class="analysis-grid">
+        <article class="panel workspace-panel">
+          <div class="panel-heading workspace-heading"><div class="heading-with-icon"><span class="small-icon-tile"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg></span><h2>Фотография</h2></div><button id="choose-another" class="button button-quiet button-small" type="button" hidden>Выбрать другую</button></div>
+          <input id="file-input" class="visually-hidden" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" tabindex="-1" aria-label="Выбрать фотографию">
+          <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Выбрать фотографию JPEG или PNG. Также можно перетащить файл в эту область.">
+            <div class="upload-illustration" aria-hidden="true"><span class="upload-orbit orbit-one"></span><span class="upload-orbit orbit-two"></span><span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg></span><span class="floating-fruit floating-apple"><svg class="fruit-icon"><use href="#icon-apple"/></svg></span><span class="floating-fruit floating-pear"><svg class="fruit-icon"><use href="#icon-pear"/></svg></span></div>
+            <h3>Добавьте немного фруктов</h3>
+            <p>Перетащите фотографию в эту область</p>
+            <span class="button button-primary choose-file-visual"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>Выбрать фотографию</span>
+            <span id="upload-limit" class="upload-help">JPEG или PNG · до 20 МБ</span>
+          </div>
+          <div id="preview" class="preview" hidden>
+            <div class="preview-stage"><div id="image-frame" class="image-frame"><img id="preview-image" alt="Выбранная фотография для анализа"><svg id="detection-overlay" class="detection-overlay" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div></div>
+            <div class="preview-toolbar"><div class="file-information"><span id="image-filename" class="file-name"></span><span id="image-meta" class="file-meta"></span></div><label id="boxes-toggle-wrap" class="toggle-label" hidden><input id="boxes-toggle" type="checkbox" checked><span class="toggle-switch" aria-hidden="true"></span>Показать рамки</label></div>
+          </div>
+          <div class="workspace-footnote"><svg class="icon" aria-hidden="true"><use href="#icon-scan"/></svg><span>Яблоки, бананы, груши и апельсины</span></div>
+        </article>
+
+        <aside class="panel results-panel" aria-labelledby="results-title">
+          <div class="panel-heading"><h2 id="results-title">Результат анализа</h2><span id="result-state" class="state-tag">Нет данных</span></div>
+          <div class="total-result"><span id="total-count" class="total-count">—</span><div><span id="total-description">фруктов на снимке</span><span id="analysis-duration" class="result-duration">Готовы посчитать за вас</span></div></div>
+          <div class="fruit-count-grid">
+            <div class="fruit-count-card fruit-apple"><svg class="fruit-icon" aria-hidden="true"><use href="#icon-apple"/></svg><span class="fruit-label">Яблоки</span><strong id="count-apple">—</strong></div>
+            <div class="fruit-count-card fruit-banana"><svg class="fruit-icon" aria-hidden="true"><use href="#icon-banana"/></svg><span class="fruit-label">Бананы</span><strong id="count-banana">—</strong></div>
+            <div class="fruit-count-card fruit-pear"><svg class="fruit-icon" aria-hidden="true"><use href="#icon-pear"/></svg><span class="fruit-label">Груши</span><strong id="count-pear">—</strong></div>
+            <div class="fruit-count-card fruit-orange"><svg class="fruit-icon" aria-hidden="true"><use href="#icon-orange"/></svg><span class="fruit-label">Апельсины</span><strong id="count-orange">—</strong></div>
+          </div>
+          <p id="result-hint" class="result-hint" aria-live="polite">Выберите фотографию, чтобы начать.</p>
+          <div class="result-actions"><button id="analyze-button" class="button button-primary button-full" type="button" disabled><svg id="analyze-icon" class="icon" aria-hidden="true"><use href="#icon-scan"/></svg><span id="analyze-spinner" class="spinner" aria-hidden="true" hidden></span><span id="analyze-label">Анализировать фото</span></button><button id="save-button" class="button button-secondary button-full" type="button" disabled><svg class="icon" aria-hidden="true"><use id="save-icon-use" href="#icon-save"/></svg><span id="save-label">Сохранить результат</span></button></div>
+          <div id="scene-export" class="scene-export" hidden><span>Скачать запись</span><button class="text-button" type="button" data-scene-export="json">JSON</button><button class="text-button" type="button" data-scene-export="csv">CSV</button></div>
+          <p class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg>В историю попадут только снимки, которые вы сохраните.</p>
+        </aside>
+      </div>
+
+      <section class="panel objects-panel" aria-labelledby="objects-title"><div class="panel-heading"><div class="heading-inline"><h2 id="objects-title">Объекты на снимке</h2><span id="objects-count" class="nav-count">0</span></div><span id="object-list-help" class="secondary-label" hidden>Выберите объект, чтобы выделить рамку</span></div><div id="objects-empty" class="objects-empty"><svg class="icon" aria-hidden="true"><use href="#icon-scan"/></svg><p>Здесь появятся найденные фрукты и уверенность распознавания.</p></div><ul id="detection-list" class="detection-list" hidden></ul></section>
+    </section>
+
+    <section id="history-view" role="tabpanel" aria-labelledby="history-tab" hidden>
+      <div class="history-introduction"><div><p class="eyebrow"><span class="eyebrow-line"></span>Всё под рукой</p><h1>История снимков</h1><p class="lead">Возвращайтесь к результатам и выгружайте нужные записи.</p></div><button id="refresh-history" class="button button-secondary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Обновить</button></div>
+      <div id="history-error" class="inline-error" role="alert" hidden></div>
+      <div id="history-toolbar" class="history-toolbar" hidden><div class="selection-controls"><label class="checkbox-label"><input id="select-all" type="checkbox">Выбрать на странице</label><span id="selection-count" class="secondary-label">Вся история</span><button id="clear-selection" class="text-button" type="button" hidden>Снять выбор</button></div><div class="export-controls"><span class="secondary-label">Экспорт</span><button id="export-json" class="button button-secondary button-small" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>JSON</button><button id="export-csv" class="button button-secondary button-small" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>CSV</button></div></div>
+      <div id="history-loading" class="history-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span>Загружаем историю…</div>
+      <div id="history-empty" class="panel history-empty"><span class="empty-folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></span><h2>Ваша история начинается здесь</h2><p>Проанализируйте фотографию и сохраните результат.<br>Он останется доступен после перезапуска приложения.</p><button id="history-start" class="button button-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>Добавить фотографию</button></div>
+      <div id="history-grid" class="history-grid"></div>
+      <div id="history-pagination" class="history-pagination" hidden><span id="history-range" class="secondary-label"></span><div><button id="previous-page" class="button button-secondary button-small" type="button">Назад</button><button id="next-page" class="button button-secondary button-small" type="button">Далее</button></div></div>
+    </section>
+
+    <footer class="site-footer"><span>goldsinAI<span class="footer-divider">/</span>Фрукты в фокусе</span><span>От фотографии к понятному результату</span></footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden><svg class="icon" aria-hidden="true"><use id="toast-icon" href="#icon-check"/></svg><span id="toast-message"></span><button id="close-toast" class="icon-button" type="button" aria-label="Закрыть уведомление"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
+</body>
+</html>
