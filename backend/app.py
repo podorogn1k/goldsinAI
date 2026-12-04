@@ -9,7 +9,6 @@ from fastapi import FastAPI, File, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from .config import PROJECT_ROOT, Settings
@@ -18,6 +17,10 @@ from .errors import AppError
 from .schemas import CLASSES, SaveScene
 from .service import AnalysisService
 from .storage import SceneStore, now_iso
+
+
+def error_response(status, code, message):
+	return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
 class WebApplication(FastAPI):
@@ -32,14 +35,8 @@ class WebApplication(FastAPI):
 				content_type = dict(message.get("headers", [])).get(b"content-type", b"")
 				if b"application/json" not in content_type:
 					replaced = True
-					response = JSONResponse(
-						{
-							"error": {
-								"code": "upload_too_large",
-								"message": "Уменьшите размер или разрешение изображения.",
-							}
-						},
-						status_code=413,
+					response = error_response(
+						413, "upload_too_large", "Уменьшите размер или разрешение изображения."
 					)
 					await response(scope, receive, send)
 					return
@@ -113,8 +110,8 @@ def create_app(settings: Settings | None = None, detector=None):
 
 	@asynccontextmanager
 	async def lifespan(app):
-		await run_in_threadpool(store.initialize)
-		await run_in_threadpool(runner.initialize)
+		store.initialize()
+		runner.initialize()
 		yield
 
 	app = WebApplication(
@@ -127,53 +124,32 @@ def create_app(settings: Settings | None = None, detector=None):
 		max_body_size=64 * 1024,
 		form_limits={"max_files": 1, "max_fields": 0},
 	)
-	app.state.settings = settings
-	app.state.store = store
-	app.state.detector = runner
 
 	@app.exception_handler(AppError)
 	async def app_error(request, error):
-		return JSONResponse(
-			{"error": {"code": error.code, "message": error.message}}, status_code=error.status
-		)
+		return error_response(error.status, error.code, error.message)
 
 	@app.exception_handler(RequestValidationError)
 	async def validation_error(request, error):
-		return JSONResponse(
-			{
-				"error": {
-					"code": "invalid_request",
-					"message": "Проверьте параметры запроса или выберите файл.",
-				}
-			},
-			status_code=422,
+		return error_response(
+			422, "invalid_request", "Проверьте параметры запроса или выберите файл."
 		)
 
 	@app.exception_handler(HTTPException)
 	async def http_error(request, error):
 		if error.status_code == 413:
-			return JSONResponse(
-				{
-					"error": {
-						"code": "upload_too_large",
-						"message": "Файл слишком большой. Уменьшите его размер.",
-					}
-				},
-				status_code=413,
+			return error_response(
+				413, "upload_too_large", "Файл слишком большой. Уменьшите его размер."
 			)
 		message = (
 			"Запись или страница не найдена."
 			if error.status_code == 404
 			else "Не удалось выполнить запрос."
 		)
-		return JSONResponse(
-			{
-				"error": {
-					"code": "not_found" if error.status_code == 404 else "request_failed",
-					"message": message,
-				}
-			},
-			status_code=error.status_code,
+		return error_response(
+			error.status_code,
+			"not_found" if error.status_code == 404 else "request_failed",
+			message,
 		)
 
 	@app.get("/api/health")
@@ -188,16 +164,14 @@ def create_app(settings: Settings | None = None, detector=None):
 		}
 
 	@app.post("/api/analyze", max_body_size=settings.max_upload_bytes + 64 * 1024)
-	async def analyze(file: Annotated[UploadFile, File()]):
-		try:
-			content = await file.read(settings.max_upload_bytes + 1)
-			if len(content) > settings.max_upload_bytes:
-				raise AppError(
-					413, "upload_too_large", "Файл слишком большой. Уменьшите его размер."
-				)
-			return await run_in_threadpool(service.analyze, content, file.filename or "photo")
-		finally:
-			await file.close()
+	def analyze(file: Annotated[UploadFile, File()]):
+		with file.file as source:
+			content = source.read(settings.max_upload_bytes + 1)
+
+		if len(content) > settings.max_upload_bytes:
+			raise AppError(413, "upload_too_large", "Файл слишком большой. Уменьшите его размер.")
+
+		return service.analyze(content, file.filename or "photo")
 
 	@app.post("/api/scenes")
 	def save_scene(payload: SaveScene):

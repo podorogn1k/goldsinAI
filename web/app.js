@@ -34,11 +34,10 @@
 	};
 
 	class APIError extends Error {
-		constructor(message, status = 0, code = "request_failed") {
+		constructor(message, status = 0) {
 			super(message);
 			this.name = "APIError";
 			this.status = status;
-			this.code = code;
 		}
 	}
 
@@ -98,16 +97,14 @@
 
 	async function errorFromResponse(response) {
 		let message = `Не удалось выполнить запрос (${response.status}). Повторите попытку.`;
-		let code = "request_failed";
 
 		try {
 			const body = await response.json();
 			if (typeof body.error?.message === "string") message = body.error.message;
 			else if (typeof body.detail === "string") message = body.detail;
-			if (typeof body.error?.code === "string") code = body.error.code;
 		} catch {}
 
-		return new APIError(message, response.status, code);
+		return new APIError(message, response.status);
 	}
 
 	async function requestJSON(url, options = {}) {

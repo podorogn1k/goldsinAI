@@ -6,7 +6,9 @@ import copy
 import csv
 import io
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
@@ -467,3 +469,27 @@ def test_previously_analyzed_scene_can_be_saved_after_restart_without_detector(s
 		assert restarted.get(scene["image_url"]).status_code == 200
 		exported = restarted.get("/api/export", params={"format": "json"}).json()["records"]
 		assert {record["id"] for record in exported} == {existing["id"], pending["id"]}
+
+
+def test_slow_analysis_does_not_block_health_or_history(settings: Settings):
+	started = Event()
+	finish = Event()
+
+	def slow_result(image):
+		started.set()
+		if not finish.wait(timeout=10):
+			raise RuntimeError("Test did not release the detector")
+		return empty_result(image)
+
+	with TestClient(create_app(settings, detector=RecordingDetector(slow_result))) as client:
+		with ThreadPoolExecutor(max_workers=2) as requests:
+			analysis = requests.submit(analyze, client)
+			try:
+				assert started.wait(timeout=5)
+				for endpoint in ("/api/health", "/api/scenes"):
+					response = requests.submit(client.get, endpoint).result(timeout=5)
+					assert response.status_code == 200
+			finally:
+				finish.set()
+
+			assert analysis.result(timeout=5)["total_objects"] == 0

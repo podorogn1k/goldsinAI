@@ -13,7 +13,6 @@ def now_iso():
 
 class SceneStore:
 	def __init__(self, data_dir: Path):
-		self.directory = data_dir
 		self.images = data_dir / "images"
 		self.database = data_dir / "goldsin.sqlite3"
 
