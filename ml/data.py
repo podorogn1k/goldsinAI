@@ -13,7 +13,7 @@ from .detector import NAMES, load_rgb
 
 SUFFIXES = {".png", ".jpg", ".jpeg"}
 PARTS = {"train", "val", "organizer"}
-ROBOFLOW = "roboflow-572-fruits-vegetables"
+ROBOFLOW = "roboflow-fruit-detection-and-classification-v2"
 PUBLIC_PARTS = ("train", "val", "test")
 
 
@@ -69,7 +69,7 @@ def pixel_digest(image):
 
 def inspect(rows, *, unassigned=False, roboflow_only=False):
     if roboflow_only and any(row.get("source") != ROBOFLOW for row in rows):
-        raise ValueError("This mode requires only audited 572_FRUITS_VEGETABLES rows")
+        raise ValueError("This mode requires only audited Fruit Detection and Classification v2 rows")
     parts = PUBLIC_PARTS if roboflow_only else PARTS
     hashes, series = {}, defaultdict(set)
     for row in rows:

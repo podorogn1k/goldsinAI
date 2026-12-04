@@ -79,43 +79,41 @@ python -m ml.data validate ../goldsin-artifacts/own-split.jsonl
 Доступ к данным и весам предоставляйте с учётом их лицензий.
 [Лицензирование Ultralytics](https://www.ultralytics.com/license).
 
-### Roboflow 572_FRUITS_VEGETABLES — ML DataTrain
+### Roboflow Fruit Detection and Classification v2 — Deep Learning Course
 
-Карточка проекта указывает MIT, 6 965 изображений в разделе Images и 32
-класса, включая apple, banana, pear и orange. Roboflow связывает
-11 489 записей с версией 1. Доступную часть train, аугментации, происхождение
-снимков и число пригодных уникальных кадров предстоит проверить по ZIP и
-материалам источника.
-[Карточка проекта](https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables).
+Карточка проекта указывает CC BY 4.0 и четыре класса: apple, banana, pear
+и orange. Roboflow показывает 4 055 изображений в экспорте до фильтрации, из них 3 549 train,
+337 valid и 169 test. Экспорт растягивает изображения до 600×600 и создаёт
+три выхода на обучающий пример, включая поворот, кадрирование и изменение
+цвета. Происхождение кадров, число оригиналов и пригодность исходного
+разбиения предстоит проверить по ZIP.
+[Карточка проекта](https://universe.roboflow.com/deep-learning-course-yzjin/fruit-detection-and-classification).
 
-[На странице версии 1](https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables/dataset/1) выберите
+[На странице версии 2](https://universe.roboflow.com/deep-learning-course-yzjin/fruit-detection-and-classification/dataset/2) выберите
 Download → YOLOv11 → Download ZIP. При запросе войдите в Roboflow.
-Храните ZIP, уведомление MIT и материалы аудита вне Git. Импорт работает
+Храните ZIP, атрибуцию и материалы аудита вне Git. Импорт работает
 с локальным экспортом, поэтому API-ключ для команд ниже не нужен.
 
 ```powershell
-python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts/572-fruits-vegetables-v1.zip --out ../goldsin-artifacts/fruits-review
+python -m ml.download roboflow-fruits --version 2 --archive ../goldsin-artifacts/fruit-detection-and-classification-v2.zip --out ../goldsin-artifacts/fruits-review
 ```
 
 Первый запуск создаёт каталог для просмотра с `audit.json`, изображениями и
 пересчитанными метками. Он читает только исходный train. Классы сопоставляются
-по именам в `data.yaml`. Из смешанных кадров сохраняются только рамки четырёх
-целевых классов. Исключённые метки видны в `excluded_labels`. Кадры без целевых
-рамок или с отсутствующей, повторной либо некорректной разметкой отклоняются.
-В отчёте указаны группы имён
+по именам в `data.yaml`. Кадры без целевых рамок или с отсутствующей,
+повторной либо некорректной разметкой отклоняются. В отчёте указаны группы имён
 до суффикса `.rf.` и количество точных копий по декодированным пикселям.
 Группа имени помогает найти варианты. Она может пропустить переименованные копии.
 
-Просмотрите кандидатов вместе с рамками. Исключите пропущенные фрукты,
-дублирующие рамки, нарезанные фрукты, изображения на упаковках и спорные кадры.
-Отдельно проверьте смешанные кадры с меткой `oren`. Она исключается при
-сопоставлении классов. Если кадр содержит неразмеченный апельсин, исключите
-его из текущего импорта.
+Просмотрите кандидатов вместе с рамками. Исключите кадры с пропущенными
+фруктами, дублирующими рамками, нарезанными фруктами или спорной разметкой.
+Проверьте, что метка orange относится к настоящему апельсину. Исключите
+кадры, где этой меткой размечен лимон, мандарин или рисунок на упаковке либо экране.
 Проверьте похожие кадры и совпадения с собственной съёмкой, особенно
 с validation. Оставляйте один пригодный кадр на оригинал.
 В материалах аудита запишите доступные сведения об авторе и источнике
-кадра, причины исключений и преобразования. Сохраните авторство ML DataTrain,
-ссылку на версию и уведомление MIT из экспорта.
+кадра, причины исключений и преобразования. Укажите авторство Deep Learning Course,
+ссылку на версию, лицензию CC BY 4.0 и сделанные преобразования.
 
 Сохраните `fruits-approved.json` с `archive_sha256` из `audit.json`
 и массивом `approved` из значений `member` только у проверенных кадров.
@@ -125,7 +123,7 @@ python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts
 точные пиксельные совпадения с остальными источниками.
 
 ```powershell
-python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts/572-fruits-vegetables-v1.zip --approved ../goldsin-artifacts/fruits-approved.json --out ../goldsin-artifacts/fruits
+python -m ml.download roboflow-fruits --version 2 --archive ../goldsin-artifacts/fruit-detection-and-classification-v2.zip --approved ../goldsin-artifacts/fruits-approved.json --out ../goldsin-artifacts/fruits
 python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/fruits/manifest.jsonl --out ../goldsin-artifacts/merged-roboflow
 ```
 
@@ -134,22 +132,24 @@ python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifact
 
 ### Запуск без собственной съёмки
 
-Режим ниже использует только 572_FRUITS_VEGETABLES v1. Для сдачи `AGENTS.md`
+Режим ниже использует только Fruit Detection and Classification v2. Для сдачи `AGENTS.md`
 по-прежнему указывает собственную съёмку как отдельное требование. Метрики
 разбиения Roboflow описывают перенос только между группами этого датасета.
 
 Дважды передайте `--all-splits`, чтобы проверить исходные train, valid и test
 вместе и собрать новое разбиение. В аудите оставляйте по одному снимку на
 оригинал. Исключайте аугментированные и переименованные копии независимо от
-исходной папки. Для `negative_candidate` проверьте, что в кадре действительно
-нет ни одного из четырёх целевых фруктов. Отдельно проверяйте метку `oren`.
+исходной папки. Импорт показывает кадр с пустым файлом разметки как
+`negative_candidate`. Одобряйте его только после проверки, что в кадре
+нет ни одного из четырёх целевых фруктов. Кадры без файла разметки пропускаются.
+Для нового ZIP используйте свежие каталоги и список кандидатов.
 
 ```powershell
 $artifacts = "../goldsin-artifacts"
-$archive = "$artifacts/572-fruits-vegetables-v1.zip"
-python -m ml.download roboflow-fruits --version 1 --all-splits --archive $archive --out "$artifacts/public-review"
+$archive = "$artifacts/fruit-detection-and-classification-v2.zip"
+python -m ml.download roboflow-fruits --version 2 --all-splits --archive $archive --out "$artifacts/public-review"
 # После ручного аудита сохраните public-approved.json с SHA-256 и списком approved.
-python -m ml.download roboflow-fruits --version 1 --all-splits --archive $archive --approved "$artifacts/public-approved.json" --out "$artifacts/public-approved"
+python -m ml.download roboflow-fruits --version 2 --all-splits --archive $archive --approved "$artifacts/public-approved.json" --out "$artifacts/public-approved"
 python -m ml.data split --roboflow-only "$artifacts/public-approved/manifest.jsonl" --seed 42 --out "$artifacts/roboflow-split"
 ```
 

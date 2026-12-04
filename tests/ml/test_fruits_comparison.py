@@ -23,11 +23,11 @@ class FruitsImportTests(unittest.TestCase):
         with ZipFile(io.BytesIO(), "w") as export:
             export.writestr("data.yaml", json.dumps({
                 "names": ["apple", "banana", "orange", "pear"],
-                "roboflow": {"workspace": "another-workspace", "project": "572_fruits_vegetables",
-                             "version": 1, "license": "MIT", "url": f"{PROJECT}/dataset/1"},
+                "roboflow": {"workspace": "another-workspace", "project": "fruit-detection-and-classification",
+                             "version": 2, "license": "CC BY 4.0", "url": f"{PROJECT}/dataset/2"},
             }))
-            with self.assertRaisesRegex(ValueError, "ML DataTrain"):
-                export_mapping(export, 1)
+            with self.assertRaisesRegex(ValueError, "Fruit Detection and Classification v2"):
+                export_mapping(export, 2)
 
     def test_review_and_import(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -37,12 +37,13 @@ class FruitsImportTests(unittest.TestCase):
             second = "train/images/photo_jpg.rf.bbb.png"
             invalid = "train/images/invalid.png"
             duplicate = "train/images/copy.png"
-            non_target = "train/images/tomato.png"
+            non_target = "train/images/empty-label.png"
             with ZipFile(archive, "w") as export:
                 export.writestr("data.yaml", json.dumps({
-                    "names": ["Tomato", "PEAR", "Apple", "Banana", "oren", "Orange"], "nc": 6,
-                    "roboflow": {"workspace": "ml-datatrain", "project": "572_fruits_vegetables",
-                                 "version": 1, "license": "MIT", "url": f"{PROJECT}/dataset/1"},
+                    "names": ["Orange", "PEAR", "Apple", "Banana"], "nc": 4,
+                    "roboflow": {"workspace": "deep-learning-course-yzjin",
+                                 "project": "fruit-detection-and-classification",
+                                 "version": 2, "license": "CC BY 4.0", "url": f"{PROJECT}/dataset/2"},
                 }))
                 fixtures = ((first, "red"), (second, "blue"), (duplicate, "red"), (invalid, "green"),
                             (non_target, "black"), ("valid/images/held-out.png", "white"))
@@ -50,12 +51,11 @@ class FruitsImportTests(unittest.TestCase):
                     image = io.BytesIO()
                     Image.new("RGB", (16, 16), color).save(image, format="PNG")
                     export.writestr(member, image.getvalue())
-                    boxes = {invalid: "9 0.5 0.5 0.4 0.4", non_target: "0 0.5 0.5 0.4 0.4"}
-                    mixed = "5 0.5 0.5 0.4 0.4\n0 0.2 0.2 0.1 0.1\n4 0.7 0.7 0.1 0.1"
+                    boxes = {invalid: "9 0.5 0.5 0.4 0.4", non_target: ""}
                     export.writestr(member.replace("/images/", "/labels/")[:-4] + ".txt",
-                                    boxes.get(member, mixed))
+                                    boxes.get(member, "0 0.5 0.5 0.4 0.4"))
             command = [sys.executable, "-B", "-m", "ml.download", "roboflow-fruits",
-                       "--version", "1", "--archive", str(archive)]
+                       "--version", "2", "--archive", str(archive)]
             review_dir = root / "review"
             subprocess.run([*command, "--out", str(review_dir)], check=True, capture_output=True)
             self.assertFalse((review_dir / "manifest.jsonl").exists())
@@ -64,7 +64,6 @@ class FruitsImportTests(unittest.TestCase):
             self.assertEqual(set(entries), {first, second, invalid, duplicate, non_target})
             self.assertIn("rejected", entries[invalid])
             self.assertIn("No target boxes", entries[non_target]["rejected"])
-            self.assertEqual(entries[first]["excluded_labels"], {"tomato": 1, "oren": 1})
             self.assertEqual(entries[first]["filename_group_size"], 2)
             self.assertEqual(entries[first]["exact_pixel_copies"], 2)
 

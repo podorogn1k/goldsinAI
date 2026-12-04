@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 
 from .data import write_manifest
-from .roboflow import import_fruits
+from .roboflow import VERSION, import_fruits
 
 
 def main():
@@ -12,8 +12,8 @@ def main():
     parser.add_argument("source", choices=["roboflow-fruits"])
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True, help="Official local Roboflow ZIP")
-    parser.add_argument("--version", type=int, choices=[1], required=True,
-                        help="Version of 572_FRUITS_VEGETABLES")
+    parser.add_argument("--version", type=int, choices=[VERSION], required=True,
+                        help="Version of Fruit Detection and Classification")
     parser.add_argument("--approved", type=Path, help="Reviewed Roboflow member list and archive SHA-256")
     parser.add_argument("--all-splits", action="store_true",
                         help="Review archive splits together for new grouped train/val/test partitions")

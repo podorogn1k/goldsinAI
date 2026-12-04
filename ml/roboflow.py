@@ -1,4 +1,4 @@
-"""Review and import the official ML DataTrain 572_FRUITS_VEGETABLES export."""
+"""Review and import the official Deep Learning Course fruit detection export."""
 from collections import Counter
 from hashlib import file_digest
 import io
@@ -13,46 +13,45 @@ import yaml
 from .data import ROBOFLOW, SUFFIXES, parse_labels, pixel_digest
 from .detector import NAMES
 
-PROJECT = "https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables"
+WORKSPACE = "deep-learning-course-yzjin"
+SLUG = "fruit-detection-and-classification"
+VERSION = 2
+PROJECT = f"https://universe.roboflow.com/{WORKSPACE}/{SLUG}"
 
 
 def export_mapping(dataset, version):
     config = yaml.safe_load(dataset.read("data.yaml"))
-    expected = {"workspace": "ml-datatrain", "project": "572_fruits_vegetables",
-                "version": version, "license": "MIT", "url": f"{PROJECT}/dataset/{version}"}
+    expected = {"workspace": WORKSPACE, "project": SLUG, "version": VERSION,
+                "license": "CC BY 4.0", "url": f"{PROJECT}/dataset/{VERSION}"}
     metadata = config.get("roboflow", {})
-    if any(metadata.get(key) != value for key, value in expected.items()):
-        raise ValueError("data.yaml must identify the ML DataTrain 572_FRUITS_VEGETABLES export")
+    if version != VERSION or any(metadata.get(key) != value for key, value in expected.items()):
+        raise ValueError("data.yaml must identify the Fruit Detection and Classification v2 export")
     names = config["names"]
     if isinstance(names, list):
         names = dict(enumerate(names))
     by_name = {name: index for index, name in NAMES.items()}
     normalized = {index: name.strip().casefold() for index, name in names.items()}
-    if (set(normalized) != set(range(len(normalized))) or
-            len(set(normalized.values())) != len(normalized) or "" in normalized.values() or
-            not by_name.keys() <= set(normalized.values()) or
-            config.get("nc", len(normalized)) != len(normalized)):
-        raise ValueError("Expected unique class names including Apple, Banana, Pear and Orange")
-    mapping = {index: by_name[name] for index, name in normalized.items() if name in by_name}
+    if (set(normalized) != set(range(len(NAMES))) or
+            set(normalized.values()) != by_name.keys() or config.get("nc", len(NAMES)) != len(NAMES)):
+        raise ValueError("Expected exactly Apple, Banana, Pear and Orange")
+    mapping = {index: by_name[name] for index, name in normalized.items()}
     return normalized, mapping, expected
 
 
-def candidate(dataset, member, names, mapping, *, allow_negative=False):
+def candidate(dataset, member, mapping, *, allow_negative=False):
     image_path = PurePosixPath(member)
     label = f"{image_path.parts[0]}/labels/{image_path.stem}.txt"
     raw = dataset.read(label).decode("utf-8-sig")
-    original_boxes = parse_labels(raw.strip(), label, names)
-    boxes = [(mapping[index], *box) for index, *box in original_boxes if index in mapping]
-    if not boxes and (not allow_negative or not original_boxes):
+    boxes = [(mapping[index], *box) for index, *box in parse_labels(raw.strip(), label, mapping)]
+    if not boxes and not allow_negative:
         raise ValueError("No target boxes; excluded from the positive public subset")
-    excluded = Counter(names[index] for index, *_ in original_boxes if index not in mapping)
     image = Image.open(io.BytesIO(dataset.read(member)))
     with image:
         if (image.format not in {"JPEG", "PNG"} or image.getexif().get(274, 1) != 1
                 or min(image.size) < 10 or "transparency" in image.info or "A" in image.getbands()):
             raise ValueError("Unsupported image format, orientation, size or transparency")
         rgb = image.convert("RGB")
-    return rgb, boxes, excluded
+    return rgb, boxes
 
 
 def import_fruits(stage, records, archive, version, approval, *, all_splits=False):
@@ -88,9 +87,7 @@ def import_fruits(stage, records, archive, version, approval, *, all_splits=Fals
                 entry = {"member": member, "group": group}
                 entries.append(entry)
                 try:
-                    rgb, boxes, excluded = candidate(
-                        dataset, member, names, mapping, allow_negative=all_splits
-                    )
+                    rgb, boxes = candidate(dataset, member, mapping, allow_negative=all_splits)
                 except (KeyError, ValueError, OSError) as exc:
                     entry["rejected"] = str(exc)
                     continue
@@ -105,7 +102,7 @@ def import_fruits(stage, records, archive, version, approval, *, all_splits=Fals
                 (stage / label).write_text(
                     "".join(" ".join(map(str, box)) + "\n" for box in boxes), encoding="ascii")
                 entry.update(image=image, label=label, pixel_sha256=fingerprint,
-                             excluded_labels=dict(excluded), negative_candidate=not boxes)
+                             negative_candidate=not boxes)
                 if selected is not None:
                     records.append(dict(image=image, label=label, series=group,
                                         source=ROBOFLOW, split=None if all_splits else "train",
