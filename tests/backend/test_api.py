@@ -1,7 +1,4 @@
-"""API acceptance checks using generated images and a local detector double.
-
-No model weights, training, network requests or external data are required.
-"""
+"""Интеграционные проверки API без реальных весов, обучения и сетевых запросов."""
 
 from __future__ import annotations
 
@@ -21,426 +18,452 @@ from backend.config import Settings
 
 
 class RecordingDetector:
-    def __init__(self, build_result: Callable | None = None):
-        self.images: list[Image.Image] = []
-        self.build_result = build_result or detection_result
+	def __init__(self, build_result: Callable | None = None):
+		self.images: list[Image.Image] = []
+		self.build_result = build_result or detection_result
 
-    def predict(self, image: Image.Image) -> dict:
-        self.images.append(image.copy())
-        return self.build_result(image)
+	def predict(self, image: Image.Image) -> dict:
+		self.images.append(image.copy())
+		return self.build_result(image)
 
 
 def detection_result(image: Image.Image) -> dict:
-    return {
-        "image": {"width": image.width, "height": image.height},
-        "detections": [
-            {
-                "class_id": 1,
-                "class_name": "apple",
-                "confidence": 0.91,
-                "bbox_xyxy": [2.0, 3.0, 20.0, 25.0],
-            },
-            {
-                "class_id": 1,
-                "class_name": "apple",
-                "confidence": 0.79,
-                "bbox_xyxy": [25.0, 5.0, 45.0, 30.0],
-            },
-            {
-                "class_id": 2,
-                "class_name": "banana",
-                "confidence": 0.88,
-                "bbox_xyxy": [50.0, 4.0, 75.0, 35.0],
-            },
-        ],
-    }
+	return {
+		"image": {"width": image.width, "height": image.height},
+		"detections": [
+			{
+				"class_id": 1,
+				"class_name": "apple",
+				"confidence": 0.91,
+				"bbox_xyxy": [2.0, 3.0, 20.0, 25.0],
+			},
+			{
+				"class_id": 1,
+				"class_name": "apple",
+				"confidence": 0.79,
+				"bbox_xyxy": [25.0, 5.0, 45.0, 30.0],
+			},
+			{
+				"class_id": 2,
+				"class_name": "banana",
+				"confidence": 0.88,
+				"bbox_xyxy": [50.0, 4.0, 75.0, 35.0],
+			},
+		],
+	}
 
 
 def empty_result(image: Image.Image) -> dict:
-    return {
-        "image": {"width": image.width, "height": image.height},
-        "detections": [],
-    }
+	return {
+		"image": {"width": image.width, "height": image.height},
+		"detections": [],
+	}
 
 
 def image_bytes(
-    *,
-    format: str = "PNG",
-    size: tuple[int, int] = (80, 40),
-    mode: str = "RGB",
-    orientation: int | None = None,
+	*,
+	format: str = "PNG",
+	size: tuple[int, int] = (80, 40),
+	mode: str = "RGB",
+	orientation: int | None = None,
 ) -> bytes:
-    image = Image.new(mode, size, (50, 180, 90, 0) if mode == "RGBA" else (50, 180, 90))
-    output = io.BytesIO()
-    kwargs = {}
-    if orientation is not None:
-        exif = image.getexif()
-        exif[274] = orientation
-        kwargs["exif"] = exif
-    image.save(output, format=format, **kwargs)
-    return output.getvalue()
+	image = Image.new(mode, size, (50, 180, 90, 0) if mode == "RGBA" else (50, 180, 90))
+	output = io.BytesIO()
+	kwargs = {}
+	if orientation is not None:
+		exif = image.getexif()
+		exif[274] = orientation
+		kwargs["exif"] = exif
+	image.save(output, format=format, **kwargs)
+	return output.getvalue()
 
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt")
+	return Settings(data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt")
 
 
 @pytest.fixture
 def detector() -> RecordingDetector:
-    return RecordingDetector()
+	return RecordingDetector()
 
 
 @pytest.fixture
 def client(settings: Settings, detector: RecordingDetector):
-    with TestClient(create_app(settings, detector=detector)) as active_client:
-        yield active_client
+	with TestClient(create_app(settings, detector=detector)) as active_client:
+		yield active_client
 
 
 def analyze(client: TestClient, filename: str = "фрукты.png") -> dict:
-    response = client.post(
-        "/api/analyze", files={"file": (filename, image_bytes(), "image/png")}
-    )
-    assert response.is_success, response.text
-    return response.json()
+	response = client.post("/api/analyze", files={"file": (filename, image_bytes(), "image/png")})
+	assert response.is_success, response.text
+	return response.json()
 
 
 def save(client: TestClient, analysis: dict) -> dict:
-    response = client.post("/api/scenes", json={"analysis_id": analysis["id"]})
-    assert response.is_success, response.text
-    return response.json()
+	response = client.post("/api/scenes", json={"analysis_id": analysis["id"]})
+	assert response.is_success, response.text
+	return response.json()
 
 
 def assert_error(response, status: int) -> None:
-    assert response.status_code == status, response.text
-    error = response.json()["error"]
-    assert isinstance(error["code"], str) and error["code"]
-    assert isinstance(error["message"], str) and error["message"]
+	assert response.status_code == status, response.text
+	error = response.json()["error"]
+	assert isinstance(error["code"], str) and error["code"]
+	assert isinstance(error["message"], str) and error["message"]
 
 
 def test_analyze_save_and_history_survive_restart(settings: Settings):
-    with TestClient(create_app(settings, detector=RecordingDetector())) as client:
-        analysis = analyze(client)
-        UUID(analysis["id"])
-        assert analysis["image"] == {"width": 80, "height": 40}
-        assert analysis["counts"] == {"apple": 2, "banana": 1, "pear": 0, "orange": 0}
-        assert analysis["total_objects"] == 3
-        assert analysis["saved"] is False
-        assert analysis["saved_at"] is None
-        assert analysis["duration_ms"] >= 0
-        assert analysis["mode"] == "local"
-        assert client.get("/api/scenes").json()["total"] == 0
-        assert_error(client.get(f'/api/scenes/{analysis["id"]}'), 404)
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		analysis = analyze(client)
+		UUID(analysis["id"])
+		assert analysis["image"] == {"width": 80, "height": 40}
+		assert analysis["counts"] == {"apple": 2, "banana": 1, "pear": 0, "orange": 0}
+		assert analysis["total_objects"] == 3
+		assert analysis["saved"] is False
+		assert analysis["saved_at"] is None
+		assert analysis["duration_ms"] >= 0
+		assert analysis["mode"] == "local"
+		assert client.get("/api/scenes").json()["total"] == 0
+		assert_error(client.get(f'/api/scenes/{analysis["id"]}'), 404)
 
-        image_response = client.get(analysis["image_url"])
-        assert image_response.status_code == 200
-        assert image_response.headers["content-type"].startswith("image/png")
-        with Image.open(io.BytesIO(image_response.content)) as normalized:
-            assert normalized.size == (80, 40)
-            assert normalized.mode == "RGB"
+		image_response = client.get(analysis["image_url"])
+		assert image_response.status_code == 200
+		assert image_response.headers["content-type"].startswith("image/png")
+		with Image.open(io.BytesIO(image_response.content)) as normalized:
+			assert normalized.size == (80, 40)
+			assert normalized.mode == "RGB"
 
-        scene = save(client, analysis)
-        assert scene["id"] == analysis["id"]
-        assert scene["saved"] is True
-        assert scene["saved_at"]
-        assert scene["detections"] == analysis["detections"]
-        assert scene["counts"] == analysis["counts"]
-        repeated_save = save(client, analysis)
-        assert repeated_save["saved_at"] == scene["saved_at"]
-        assert client.get("/api/scenes").json()["total"] == 1
+		scene = save(client, analysis)
+		assert scene["id"] == analysis["id"]
+		assert scene["saved"] is True
+		assert scene["saved_at"]
+		assert scene["detections"] == analysis["detections"]
+		assert scene["counts"] == analysis["counts"]
+		repeated_save = save(client, analysis)
+		assert repeated_save["saved_at"] == scene["saved_at"]
+		assert client.get("/api/scenes").json()["total"] == 1
 
-    # Construct a genuinely new application, rather than reusing its in-memory state.
-    with TestClient(create_app(settings, detector=RecordingDetector())) as restarted:
-        history = restarted.get("/api/scenes").json()
-        assert history["total"] == 1
-        assert history["items"][0]["id"] == scene["id"]
-        persisted = restarted.get(f'/api/scenes/{scene["id"]}').json()
-        assert persisted["counts"] == scene["counts"]
-        assert persisted["detections"] == scene["detections"]
-        assert persisted["filename"] == "фрукты.png"
-        assert restarted.get(persisted["image_url"]).content == image_response.content
+	# Новый экземпляр приложения проверяет сохранность данных, а не состояние в памяти.
+	with TestClient(create_app(settings, detector=RecordingDetector())) as restarted:
+		history = restarted.get("/api/scenes").json()
+		assert history["total"] == 1
+		assert history["items"][0]["id"] == scene["id"]
+		persisted = restarted.get(f'/api/scenes/{scene["id"]}').json()
+		assert persisted["counts"] == scene["counts"]
+		assert persisted["detections"] == scene["detections"]
+		assert persisted["filename"] == "фрукты.png"
+		assert restarted.get(persisted["image_url"]).content == image_response.content
 
 
 def test_saving_does_not_accept_client_replacement_predictions(client: TestClient):
-    analysis = analyze(client)
-    response = client.post(
-        "/api/scenes",
-        json={
-            "analysis_id": analysis["id"],
-            "counts": {"apple": 999},
-            "detections": [],
-        },
-    )
-    # Both rejecting unexpected input and ignoring it preserve server-owned results.
-    if response.status_code == 422:
-        scene = save(client, analysis)
-    else:
-        assert response.is_success, response.text
-        scene = response.json()
-    assert scene["counts"] == analysis["counts"]
-    assert scene["detections"] == analysis["detections"]
+	analysis = analyze(client)
+	response = client.post(
+		"/api/scenes",
+		json={
+			"analysis_id": analysis["id"],
+			"counts": {"apple": 999},
+			"detections": [],
+		},
+	)
+	# При отклонении или игнорировании лишних полей предсказания остаются серверными.
+	if response.status_code == 422:
+		scene = save(client, analysis)
+	else:
+		assert response.is_success, response.text
+		scene = response.json()
+	assert scene["counts"] == analysis["counts"]
+	assert scene["detections"] == analysis["detections"]
 
 
 def test_json_export_selects_saved_records_and_excludes_unsaved(client: TestClient):
-    first = save(client, analyze(client, "first.png"))
-    second = save(client, analyze(client, "second.png"))
-    analyze(client, "not-saved.png")
+	first = save(client, analyze(client, "first.png"))
+	second = save(client, analyze(client, "second.png"))
+	analyze(client, "not-saved.png")
 
-    response = client.get("/api/export", params={"format": "json", "ids": first["id"]})
-    assert response.status_code == 200
-    assert "attachment" in response.headers["content-disposition"]
-    exported = response.json()
-    assert exported["schema_version"] == 1
-    assert exported["exported_at"]
-    assert [record["id"] for record in exported["records"]] == [first["id"]]
-    assert exported["records"][0]["detections"] == first["detections"]
+	response = client.get("/api/export", params={"format": "json", "ids": first["id"]})
+	assert response.status_code == 200
+	assert "attachment" in response.headers["content-disposition"]
+	exported = response.json()
+	assert exported["schema_version"] == 1
+	assert exported["exported_at"]
+	assert [record["id"] for record in exported["records"]] == [first["id"]]
+	assert exported["records"][0]["detections"] == first["detections"]
 
-    all_records = client.get("/api/export", params={"format": "json"}).json()["records"]
-    assert {record["id"] for record in all_records} == {first["id"], second["id"]}
-    selected = client.get(
-        "/api/export", params={"format": "json", "ids": f'{first["id"]},{second["id"]}'}
-    ).json()["records"]
-    assert {record["id"] for record in selected} == {first["id"], second["id"]}
+	all_records = client.get("/api/export", params={"format": "json"}).json()["records"]
+	assert {record["id"] for record in all_records} == {first["id"], second["id"]}
+	selected = client.get(
+		"/api/export", params={"format": "json", "ids": f'{first["id"]},{second["id"]}'}
+	).json()["records"]
+	assert {record["id"] for record in selected} == {first["id"], second["id"]}
 
 
 def test_csv_export_preserves_counts_boxes_and_unicode(client: TestClient):
-    scene = save(client, analyze(client))
-    response = client.get("/api/export", params={"format": "csv", "ids": scene["id"]})
-    assert response.status_code == 200
-    assert response.content.startswith(b"\xef\xbb\xbf")
-    rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
-    assert len(rows) == len(scene["detections"])
-    assert {row["scene_id"] for row in rows} == {scene["id"]}
-    assert {row["filename"] for row in rows} == {"фрукты.png"}
-    for row, detection in zip(rows, scene["detections"], strict=True):
-        assert [int(row[name]) for name in ("apple", "banana", "pear", "orange")] == [2, 1, 0, 0]
-        assert row["class_name"] == detection["class_name"]
-        assert float(row["confidence"]) == detection["confidence"]
-        assert [float(row[key]) for key in ("x_min", "y_min", "x_max", "y_max")] == detection["bbox_xyxy"]
+	scene = save(client, analyze(client))
+	response = client.get("/api/export", params={"format": "csv", "ids": scene["id"]})
+	assert response.status_code == 200
+	assert response.content.startswith(b"\xef\xbb\xbf")
+	rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+	assert len(rows) == len(scene["detections"])
+	assert {row["scene_id"] for row in rows} == {scene["id"]}
+	assert {row["filename"] for row in rows} == {"фрукты.png"}
+	for row, detection in zip(rows, scene["detections"], strict=True):
+		assert [int(row[name]) for name in ("apple", "banana", "pear", "orange")] == [2, 1, 0, 0]
+		assert row["class_name"] == detection["class_name"]
+		assert float(row["confidence"]) == detection["confidence"]
+		assert [float(row[key]) for key in ("x_min", "y_min", "x_max", "y_max")] == detection[
+			"bbox_xyxy"
+		]
 
 
 def test_empty_detection_is_a_valid_saved_scene_and_csv_row(settings: Settings):
-    with TestClient(create_app(settings, detector=RecordingDetector(empty_result))) as client:
-        scene = save(client, analyze(client))
-        assert scene["detections"] == []
-        assert scene["counts"] == {"apple": 0, "banana": 0, "pear": 0, "orange": 0}
-        assert scene["total_objects"] == 0
-        response = client.get("/api/export", params={"format": "csv"})
-        rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
-        assert len(rows) == 1
-        assert rows[0]["scene_id"] == scene["id"]
-        assert rows[0]["class_name"] == ""
-        assert [int(rows[0][name]) for name in ("apple", "banana", "pear", "orange")] == [0, 0, 0, 0]
+	with TestClient(create_app(settings, detector=RecordingDetector(empty_result))) as client:
+		scene = save(client, analyze(client))
+		assert scene["detections"] == []
+		assert scene["counts"] == {"apple": 0, "banana": 0, "pear": 0, "orange": 0}
+		assert scene["total_objects"] == 0
+		response = client.get("/api/export", params={"format": "csv"})
+		rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+		assert len(rows) == 1
+		assert rows[0]["scene_id"] == scene["id"]
+		assert rows[0]["class_name"] == ""
+		assert [int(rows[0][name]) for name in ("apple", "banana", "pear", "orange")] == [
+			0,
+			0,
+			0,
+			0,
+		]
 
 
 def test_history_pagination_does_not_repeat_or_lose_records(client: TestClient):
-    expected_ids = {save(client, analyze(client, f"scene-{i}.png"))["id"] for i in range(3)}
-    first = client.get("/api/scenes", params={"limit": 2, "offset": 0}).json()
-    second = client.get("/api/scenes", params={"limit": 2, "offset": 2}).json()
-    assert first["total"] == second["total"] == 3
-    assert len(first["items"]) == 2
-    assert len(second["items"]) == 1
-    actual_ids = [record["id"] for page in (first, second) for record in page["items"]]
-    assert len(set(actual_ids)) == 3
-    assert set(actual_ids) == expected_ids
+	expected_ids = {save(client, analyze(client, f"scene-{i}.png"))["id"] for i in range(3)}
+	first = client.get("/api/scenes", params={"limit": 2, "offset": 0}).json()
+	second = client.get("/api/scenes", params={"limit": 2, "offset": 2}).json()
+	assert first["total"] == second["total"] == 3
+	assert len(first["items"]) == 2
+	assert len(second["items"]) == 1
+	actual_ids = [record["id"] for page in (first, second) for record in page["items"]]
+	assert len(set(actual_ids)) == 3
+	assert set(actual_ids) == expected_ids
 
 
 def test_missing_model_is_reported_in_health_and_not_a_successful_empty_result(settings: Settings):
-    with TestClient(create_app(settings)) as client:
-        health = client.get("/api/health").json()
-        assert health["status"] == "ok"
-        assert health["detector"]["ready"] is False
-        assert health["detector"]["mode"] == "local"
-        assert health["detector"]["message"]
-        assert health["limits"]["max_upload_bytes"] == settings.max_upload_bytes
-        assert health["limits"]["max_image_pixels"] == settings.max_image_pixels
-        response = client.post(
-            "/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
-        )
-        assert_error(response, 503)
-        assert client.get("/api/scenes").json()["total"] == 0
+	with TestClient(create_app(settings)) as client:
+		health = client.get("/api/health").json()
+		assert health["status"] == "ok"
+		assert health["detector"]["ready"] is False
+		assert health["detector"]["mode"] == "local"
+		assert health["detector"]["message"]
+		assert health["limits"]["max_upload_bytes"] == settings.max_upload_bytes
+		assert health["limits"]["max_image_pixels"] == settings.max_image_pixels
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
+		)
+		assert_error(response, 503)
+		assert client.get("/api/scenes").json()["total"] == 0
 
 
 @pytest.mark.parametrize(
-    ("payload", "filename", "mime", "status"),
-    [
-        (b"not an image", "broken.png", "image/png", 400),
-        (b"", "empty.png", "image/png", 400),
-        (image_bytes(format="GIF"), "unsupported.gif", "image/gif", 415),
-    ],
-    ids=["corrupt", "empty", "unsupported-format"],
+	("payload", "filename", "mime", "status"),
+	[
+		(b"not an image", "broken.png", "image/png", 400),
+		(b"", "empty.png", "image/png", 400),
+		(image_bytes(format="GIF"), "unsupported.gif", "image/gif", 415),
+	],
+	ids=["corrupt", "empty", "unsupported-format"],
 )
 def test_invalid_uploads_are_rejected_without_calling_detector(
-    client: TestClient, detector: RecordingDetector, payload: bytes, filename: str, mime: str, status: int
+	client: TestClient,
+	detector: RecordingDetector,
+	payload: bytes,
+	filename: str,
+	mime: str,
+	status: int,
 ):
-    response = client.post("/api/analyze", files={"file": (filename, payload, mime)})
-    assert_error(response, status)
-    assert detector.images == []
+	response = client.post("/api/analyze", files={"file": (filename, payload, mime)})
+	assert_error(response, status)
+	assert detector.images == []
 
 
 @pytest.mark.parametrize("limit", ["bytes", "pixels"])
 def test_upload_limits_are_enforced_before_inference(tmp_path: Path, limit: str):
-    options = {"max_upload_bytes": 10} if limit == "bytes" else {"max_image_pixels": 100}
-    settings = Settings(data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt", **options)
-    detector = RecordingDetector()
-    with TestClient(create_app(settings, detector=detector)) as client:
-        response = client.post(
-            "/api/analyze", files={"file": ("large.png", image_bytes(), "image/png")}
-        )
-        assert_error(response, 413)
-        assert detector.images == []
+	options = {"max_upload_bytes": 10} if limit == "bytes" else {"max_image_pixels": 100}
+	settings = Settings(
+		data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt", **options
+	)
+	detector = RecordingDetector()
+	with TestClient(create_app(settings, detector=detector)) as client:
+		response = client.post(
+			"/api/analyze", files={"file": ("large.png", image_bytes(), "image/png")}
+		)
+		assert_error(response, 413)
+		assert detector.images == []
 
 
 @pytest.mark.parametrize(
-    ("payload", "mime", "expected_size"),
-    [
-        (image_bytes(format="JPEG", orientation=6), "image/jpeg", (40, 80)),
-        (image_bytes(mode="RGBA"), "image/png", (80, 40)),
-    ],
-    ids=["exif-rotation", "rgba-to-rgb"],
+	("payload", "mime", "expected_size"),
+	[
+		(image_bytes(format="JPEG", orientation=6), "image/jpeg", (40, 80)),
+		(image_bytes(mode="RGBA"), "image/png", (80, 40)),
+	],
+	ids=["exif-rotation", "rgba-to-rgb"],
 )
 def test_detector_and_saved_image_use_same_oriented_rgb_coordinates(
-    settings: Settings, payload: bytes, mime: str, expected_size: tuple[int, int]
+	settings: Settings, payload: bytes, mime: str, expected_size: tuple[int, int]
 ):
-    detector = RecordingDetector(empty_result)
-    with TestClient(create_app(settings, detector=detector)) as client:
-        response = client.post("/api/analyze", files={"file": ("image", payload, mime)})
-        assert response.is_success, response.text
-        scene = response.json()
-        assert detector.images[0].mode == "RGB"
-        assert detector.images[0].size == expected_size
-        assert scene["image"] == {"width": expected_size[0], "height": expected_size[1]}
-        with Image.open(io.BytesIO(client.get(scene["image_url"]).content)) as stored:
-            assert stored.size == expected_size
-            assert stored.mode == "RGB"
+	detector = RecordingDetector(empty_result)
+	with TestClient(create_app(settings, detector=detector)) as client:
+		response = client.post("/api/analyze", files={"file": ("image", payload, mime)})
+		assert response.is_success, response.text
+		scene = response.json()
+		assert detector.images[0].mode == "RGB"
+		assert detector.images[0].size == expected_size
+		assert scene["image"] == {"width": expected_size[0], "height": expected_size[1]}
+		with Image.open(io.BytesIO(client.get(scene["image_url"]).content)) as stored:
+			assert stored.size == expected_size
+			assert stored.mode == "RGB"
 
 
 @pytest.mark.parametrize(
-    "damage",
-    [
-        lambda r: r["image"].update(width=999),
-        lambda r: r["detections"][0].update(class_id=99),
-        lambda r: r["detections"][0].update(class_name="pear"),
-        lambda r: r["detections"][0].update(confidence=float("nan")),
-        lambda r: r["detections"][0].update(confidence=1.1),
-        lambda r: r["detections"][0].update(bbox_xyxy=[-1.0, 3.0, 20.0, 25.0]),
-        lambda r: r["detections"][0].update(bbox_xyxy=[2.0, 3.0, 81.0, 25.0]),
-        lambda r: r["detections"][0].update(bbox_xyxy=[20.0, 3.0, 2.0, 25.0]),
-        lambda r: r["detections"][0].update(bbox_xyxy=[2.0, 3.0, float("nan"), 25.0]),
-    ],
-    ids=["wrong-size", "unknown-class", "class-mismatch", "nan-confidence", "confidence-range", "negative-box", "outside-box", "reversed-box", "nan-box"],
+	"damage",
+	[
+		lambda r: r["image"].update(width=999),
+		lambda r: r["detections"][0].update(class_id=99),
+		lambda r: r["detections"][0].update(class_name="pear"),
+		lambda r: r["detections"][0].update(confidence=float("nan")),
+		lambda r: r["detections"][0].update(confidence=1.1),
+		lambda r: r["detections"][0].update(bbox_xyxy=[-1.0, 3.0, 20.0, 25.0]),
+		lambda r: r["detections"][0].update(bbox_xyxy=[2.0, 3.0, 81.0, 25.0]),
+		lambda r: r["detections"][0].update(bbox_xyxy=[20.0, 3.0, 2.0, 25.0]),
+		lambda r: r["detections"][0].update(bbox_xyxy=[2.0, 3.0, float("nan"), 25.0]),
+	],
+	ids=[
+		"wrong-size",
+		"unknown-class",
+		"class-mismatch",
+		"nan-confidence",
+		"confidence-range",
+		"negative-box",
+		"outside-box",
+		"reversed-box",
+		"nan-box",
+	],
 )
 def test_invalid_model_output_is_rejected_instead_of_stored(settings: Settings, damage: Callable):
-    def malformed(image):
-        result = copy.deepcopy(detection_result(image))
-        damage(result)
-        return result
+	def malformed(image):
+		result = copy.deepcopy(detection_result(image))
+		damage(result)
+		return result
 
-    with TestClient(create_app(settings, detector=RecordingDetector(malformed))) as client:
-        response = client.post(
-            "/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
-        )
-        assert_error(response, 502)
-        assert client.get("/api/scenes").json()["total"] == 0
+	with TestClient(create_app(settings, detector=RecordingDetector(malformed))) as client:
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
+		)
+		assert_error(response, 502)
+		assert client.get("/api/scenes").json()["total"] == 0
 
 
 @pytest.mark.parametrize(
-    "url",
-    ["/api/scenes?limit=0", "/api/scenes?offset=-1", "/api/export?format=xml"],
+	"url",
+	["/api/scenes?limit=0", "/api/scenes?offset=-1", "/api/export?format=xml"],
 )
 def test_invalid_query_parameters_return_structured_validation_error(client: TestClient, url: str):
-    assert_error(client.get(url), 422)
+	assert_error(client.get(url), 422)
 
 
 def test_unknown_records_cannot_be_opened_saved_or_exported(client: TestClient):
-    unknown = str(uuid4())
-    assert_error(client.get(f"/api/scenes/{unknown}"), 404)
-    assert_error(client.get(f"/api/images/{unknown}"), 404)
-    assert_error(client.post("/api/scenes", json={"analysis_id": unknown}), 404)
-    assert_error(client.get("/api/export", params={"format": "json", "ids": unknown}), 404)
+	unknown = str(uuid4())
+	assert_error(client.get(f"/api/scenes/{unknown}"), 404)
+	assert_error(client.get(f"/api/images/{unknown}"), 404)
+	assert_error(client.post("/api/scenes", json={"analysis_id": unknown}), 404)
+	assert_error(client.get("/api/export", params={"format": "json", "ids": unknown}), 404)
 
 
 def test_demo_is_opt_in_and_remains_marked_in_saved_results_and_exports(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    monkeypatch.delenv("GOLDSIN_DEMO", raising=False)
-    assert Settings.from_env().demo is False
-    monkeypatch.setenv("GOLDSIN_DEMO", "1")
-    assert Settings.from_env().demo is True
+	monkeypatch.delenv("GOLDSIN_DEMO", raising=False)
+	assert Settings.from_env().demo is False
+	monkeypatch.setenv("GOLDSIN_DEMO", "1")
+	assert Settings.from_env().demo is True
 
-    settings = Settings(data_dir=tmp_path / "demo", weights_path=tmp_path / "missing.pt", demo=True)
-    with TestClient(create_app(settings)) as client:
-        health = client.get("/api/health").json()
-        assert health["detector"]["ready"] is True
-        assert health["detector"]["mode"] == "demo"
-        analysis = analyze(client)
-        assert analysis["mode"] == "demo"
-        scene = save(client, analysis)
-        assert scene["mode"] == "demo"
-        assert client.get(f'/api/scenes/{scene["id"]}').json()["mode"] == "demo"
-        assert client.get("/api/scenes").json()["items"][0]["mode"] == "demo"
-        exported = client.get("/api/export", params={"format": "json"}).json()
-        assert exported["records"][0]["mode"] == "demo"
-        csv_response = client.get("/api/export", params={"format": "csv"})
-        rows = list(csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig"))))
-        assert rows and {row["mode"] for row in rows} == {"demo"}
+	settings = Settings(data_dir=tmp_path / "demo", weights_path=tmp_path / "missing.pt", demo=True)
+	with TestClient(create_app(settings)) as client:
+		health = client.get("/api/health").json()
+		assert health["detector"]["ready"] is True
+		assert health["detector"]["mode"] == "demo"
+		analysis = analyze(client)
+		assert analysis["mode"] == "demo"
+		scene = save(client, analysis)
+		assert scene["mode"] == "demo"
+		assert client.get(f'/api/scenes/{scene["id"]}').json()["mode"] == "demo"
+		assert client.get("/api/scenes").json()["items"][0]["mode"] == "demo"
+		exported = client.get("/api/export", params={"format": "json"}).json()
+		assert exported["records"][0]["mode"] == "demo"
+		csv_response = client.get("/api/export", params={"format": "csv"})
+		rows = list(csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig"))))
+		assert rows and {row["mode"] for row in rows} == {"demo"}
 
 
 def test_inference_exception_is_an_error_and_creates_no_exportable_scene(settings: Settings):
-    def fail(_image):
-        raise RuntimeError("Intentional detector failure")
+	def fail(_image):
+		raise RuntimeError("Intentional detector failure")
 
-    detector = RecordingDetector(fail)
-    with TestClient(create_app(settings, detector=detector)) as client:
-        response = client.post(
-            "/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
-        )
-        assert_error(response, 502)
-        assert len(detector.images) == 1
-        assert client.get("/api/scenes").json()["total"] == 0
-        assert client.get("/api/export", params={"format": "json"}).json()["records"] == []
+	detector = RecordingDetector(fail)
+	with TestClient(create_app(settings, detector=detector)) as client:
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
+		)
+		assert_error(response, 502)
+		assert len(detector.images) == 1
+		assert client.get("/api/scenes").json()["total"] == 0
+		assert client.get("/api/export", params={"format": "json"}).json()["records"] == []
 
 
 @pytest.mark.parametrize("declared_length", [True, False], ids=["content-length", "chunked"])
 def test_oversized_multipart_body_is_rejected_with_or_without_content_length(
-    tmp_path: Path, declared_length: bool
+	tmp_path: Path, declared_length: bool
 ):
-    settings = Settings(
-        data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt", max_upload_bytes=1024
-    )
-    detector = RecordingDetector()
-    boundary = "goldsin-api-boundary"
-    body = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="file"; filename="large.png"\r\n'
-        "Content-Type: image/png\r\n\r\n"
-    ).encode() + b"x" * (70 * 1024) + f"\r\n--{boundary}--\r\n".encode()
-    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
-    with TestClient(create_app(settings, detector=detector)) as client:
-        if declared_length:
-            request = client.build_request("POST", "/api/analyze", headers=headers, content=body)
-            assert "content-length" in request.headers
-        else:
-            chunks = (body[index:index + 4096] for index in range(0, len(body), 4096))
-            request = client.build_request("POST", "/api/analyze", headers=headers, content=chunks)
-            assert "content-length" not in request.headers
-        assert_error(client.send(request), 413)
-        assert detector.images == []
-        assert client.get("/api/scenes").json()["total"] == 0
+	settings = Settings(
+		data_dir=tmp_path / "storage", weights_path=tmp_path / "missing.pt", max_upload_bytes=1024
+	)
+	detector = RecordingDetector()
+	boundary = "goldsin-api-boundary"
+	body = (
+		(
+			f"--{boundary}\r\n"
+			'Content-Disposition: form-data; name="file"; filename="large.png"\r\n'
+			"Content-Type: image/png\r\n\r\n"
+		).encode()
+		+ b"x" * (70 * 1024)
+		+ f"\r\n--{boundary}--\r\n".encode()
+	)
+	headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+	with TestClient(create_app(settings, detector=detector)) as client:
+		if declared_length:
+			request = client.build_request("POST", "/api/analyze", headers=headers, content=body)
+			assert "content-length" in request.headers
+		else:
+			chunks = (body[index : index + 4096] for index in range(0, len(body), 4096))
+			request = client.build_request("POST", "/api/analyze", headers=headers, content=chunks)
+			assert "content-length" not in request.headers
+		assert_error(client.send(request), 413)
+		assert detector.images == []
+		assert client.get("/api/scenes").json()["total"] == 0
 
 
 def test_previously_analyzed_scene_can_be_saved_after_restart_without_detector(settings: Settings):
-    with TestClient(create_app(settings, detector=RecordingDetector())) as client:
-        existing = save(client, analyze(client, "already-saved.png"))
-        pending = analyze(client, "save-after-restart.png")
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		existing = save(client, analyze(client, "already-saved.png"))
+		pending = analyze(client, "save-after-restart.png")
 
-    with TestClient(create_app(settings)) as restarted:
-        assert restarted.get("/api/health").json()["detector"]["ready"] is False
-        assert restarted.get(f'/api/scenes/{existing["id"]}').json()["counts"] == existing["counts"]
-        scene = save(restarted, pending)
-        assert scene["saved"] is True
-        assert scene["detections"] == pending["detections"]
-        assert scene["counts"] == pending["counts"]
-        assert restarted.get(scene["image_url"]).status_code == 200
-        exported = restarted.get("/api/export", params={"format": "json"}).json()["records"]
-        assert {record["id"] for record in exported} == {existing["id"], pending["id"]}
+	with TestClient(create_app(settings)) as restarted:
+		assert restarted.get("/api/health").json()["detector"]["ready"] is False
+		assert restarted.get(f'/api/scenes/{existing["id"]}').json()["counts"] == existing["counts"]
+		scene = save(restarted, pending)
+		assert scene["saved"] is True
+		assert scene["detections"] == pending["detections"]
+		assert scene["counts"] == pending["counts"]
+		assert restarted.get(scene["image_url"]).status_code == 200
+		exported = restarted.get("/api/export", params={"format": "json"}).json()["records"]
+		assert {record["id"] for record in exported} == {existing["id"], pending["id"]}
