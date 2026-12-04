@@ -68,8 +68,7 @@ SHA-256 файлов, скачанных из указанного релиза:
 python -m ml.data split ../goldsin-artifacts/own.jsonl --out ../goldsin-artifacts/own-split.jsonl --seed 42
 python -m ml.data validate ../goldsin-artifacts/own-split.jsonl
 python -m ml.download kaggle --out ../goldsin-artifacts/kaggle
-python -m ml.download open-images --per-class 25 --out ../goldsin-artifacts/oid
-python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/kaggle/manifest.jsonl ../goldsin-artifacts/oid/manifest.jsonl --out ../goldsin-artifacts/merged
+python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/kaggle/manifest.jsonl --out ../goldsin-artifacts/merged-kaggle
 ```
 
 Разбиение ищет допустимый вариант целыми сериями. При дефиците добавьте снимки
@@ -82,13 +81,6 @@ python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifact
   в YOLO, нулевые размеры XML заменяются размером изображения. Если прямое
   скачивание недоступно, скачайте ZIP на странице источника и передайте
   `--archive путь/к/fruit.zip`. Условия использования указаны на странице набора.
-- [Open Images](https://storage.googleapis.com/openimages/web/download_v7.html) —
-  официальный validation источника служит внешним train проекта. Поднабор
-  детерминирован по ID и включает груши. Кадры с целевой групповой рамкой,
-  изображением фрукта или объектом внутри упаковки исключаются по флагам
-  набора. `--per-class` задаёт целевой объём. Если допустимых кадров меньше,
-  скрипт печатает набранный объём по классам. Проверяйте условия аннотаций и права на каждое изображение при
-  перераспространении. [Условия Open Images](https://storage.googleapis.com/openimages/web/factsfigures_v7.html).
 
 Скачанные источники требуют ручного просмотра на пропущенные фрукты, особенно
 груши в наборе Kaggle, спорные рамки и несовпадение с правилами разметки хакатона.
@@ -129,7 +121,7 @@ python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts
 Отдельно проверьте смешанные кадры с меткой `oren`. Она исключается при
 сопоставлении классов. Если кадр содержит неразмеченный апельсин, исключите
 его из текущего импорта.
-Проверьте похожие кадры и совпадения с Kaggle, Open Images и собственной
+Проверьте похожие кадры и совпадения с Kaggle и собственной
 съёмкой, особенно с validation. Оставляйте один пригодный кадр на оригинал.
 В материалах аудита запишите доступные сведения об авторе и источнике
 кадра, причины исключений и преобразования. Сохраните авторство ML DataTrain,
@@ -144,7 +136,7 @@ python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts
 
 ```powershell
 python -m ml.download roboflow-fruits --version 1 --archive ../goldsin-artifacts/572-fruits-vegetables-v1.zip --approved ../goldsin-artifacts/fruits-approved.json --out ../goldsin-artifacts/fruits
-python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/kaggle/manifest.jsonl ../goldsin-artifacts/oid/manifest.jsonl ../goldsin-artifacts/fruits/manifest.jsonl --out ../goldsin-artifacts/merged-fruits
+python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifacts/kaggle/manifest.jsonl ../goldsin-artifacts/fruits/manifest.jsonl --out ../goldsin-artifacts/merged-kaggle-roboflow
 ```
 
 Фактический ZIP Roboflow в этой проверке получить не удалось. До обучения
@@ -158,8 +150,8 @@ python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifact
 новыми.
 
 ```powershell
-python -m ml.train --manifest ../goldsin-artifacts/merged/manifest.jsonl --weights ../goldsin-artifacts/yolo11n.pt --out ../goldsin-artifacts/initial --device cpu --epochs 50 --batch 8 --imgsz 640 --seed 42
-python -m ml.train --manifest ../goldsin-artifacts/merged/manifest.jsonl --weights ../goldsin-artifacts/initial/fit/weights/best.pt --out ../goldsin-artifacts/final --own-only --device cpu --epochs 20 --batch 8 --imgsz 640 --seed 42
+python -m ml.train --manifest ../goldsin-artifacts/merged-kaggle/manifest.jsonl --weights ../goldsin-artifacts/yolo11n.pt --out ../goldsin-artifacts/initial --device cpu --epochs 50 --batch 8 --imgsz 640 --seed 42
+python -m ml.train --manifest ../goldsin-artifacts/merged-kaggle/manifest.jsonl --weights ../goldsin-artifacts/initial/fit/weights/best.pt --out ../goldsin-artifacts/final --own-only --device cpu --epochs 20 --batch 8 --imgsz 640 --seed 42
 ```
 
 По умолчанию используются CPU, 50 эпох, batch 8, 640 пикселей, seed 42 и 0
@@ -168,14 +160,14 @@ python -m ml.train --manifest ../goldsin-artifacts/merged/manifest.jsonl --weigh
 Рядом сохраняются версия кода, хеши входных файлов, конфигурация и отчёт
 проверки. Для копии исходников без Git передайте `--code-version <SHA>`.
 
-Для сравнения двух моделей один раз подготовьте `merged-fruits` и используйте
+Для сравнения двух моделей соберите свежий `merged-kaggle-roboflow` и используйте
 один checkout, окружение и устройство. На каждом этапе используйте одинаковые
 гиперпараметры, манифест и порядок кадров. После каждого запуска сверяйте
 хеши манифеста и образцов в `run.json`. Выходы разделены по модели и этапу.
 
 ```powershell
 $artifacts = "../goldsin-artifacts"
-$manifest = "$artifacts/merged-fruits/manifest.jsonl"
+$manifest = "$artifacts/merged-kaggle-roboflow/manifest.jsonl"
 $device = "cpu"
 $common = @("--manifest", $manifest, "--device", $device, "--batch", "8", "--imgsz", "640", "--seed", "42", "--workers", "0")
 foreach ($model in @("yolo11n", "yolo11s")) {
@@ -212,7 +204,7 @@ mAP50:95 усредняет IoU от 0.50 до 0.95 с шагом 0.05. MAE — 
 прогрева, по одному изображению, включая чтение и декодирование.
 
 ```powershell
-python -m ml.evaluate val --manifest ../goldsin-artifacts/merged/manifest.jsonl --weights ../goldsin-artifacts/final/fit/weights/best.pt --frozen ../goldsin-artifacts/frozen.json --out ../goldsin-artifacts/val.json
+python -m ml.evaluate val --manifest ../goldsin-artifacts/merged-kaggle/manifest.jsonl --weights ../goldsin-artifacts/final/fit/weights/best.pt --frozen ../goldsin-artifacts/frozen.json --out ../goldsin-artifacts/val.json
 python -m ml.batch --images ../goldsin-artifacts/demo --weights ../goldsin-artifacts/final/fit/weights/best.pt --frozen ../goldsin-artifacts/frozen.json --out ../goldsin-artifacts/demo.json
 ```
 
@@ -244,12 +236,9 @@ python -m ml.evaluate organizer --manifest ../goldsin-artifacts/organizer.jsonl 
 
 Windows, Python 3.12.14, PyTorch 2.7.1+cpu и Ultralytics 8.3.228.
 Прошли семь автоматических тестов и проверка зависимостей pip.
-Проверены загрузка исходных весов, конвертация 240 кадров исходной
-обучающей части Kaggle, загрузка 60 кадров Open Images и объединение с 200
-искусственными кадрами. В Open Images после фильтрации получено 25 кадров
-с яблоками, 5 с бананами, 7 с грушами и 25 с апельсинами. Один кадр может
-содержать несколько классов. Эти объёмы не учитываются в норме собственной
-съёмки. Пакетный прогон проверен на CPU с тестовой контрольной точкой.
+Проверены загрузка исходных весов и конвертация 240 кадров исходной
+обучающей части Kaggle. Пакетный прогон проверен на CPU с тестовой контрольной
+точкой.
 Одна короткая эпоха обучения на искусственных изображениях проверила
 путь от манифеста до сохранения best.pt. Реальная съёмка команды, финальные
 веса, набор организаторов и CUDA третьего компьютера требуют отдельных проверок.
