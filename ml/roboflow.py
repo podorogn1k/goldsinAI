@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from PIL import Image
 import yaml
 
-from .data import SUFFIXES, parse_labels, pixel_digest
+from .data import ROBOFLOW, SUFFIXES, parse_labels, pixel_digest
 from .detector import NAMES
 
 PROJECT = "https://universe.roboflow.com/ml-datatrain/572_fruits_vegetables"
@@ -37,13 +37,13 @@ def export_mapping(dataset, version):
     return normalized, mapping, expected
 
 
-def candidate(dataset, member, names, mapping):
+def candidate(dataset, member, names, mapping, *, allow_negative=False):
     image_path = PurePosixPath(member)
-    label = f"train/labels/{image_path.stem}.txt"
+    label = f"{image_path.parts[0]}/labels/{image_path.stem}.txt"
     raw = dataset.read(label).decode("utf-8-sig")
     original_boxes = parse_labels(raw.strip(), label, names)
     boxes = [(mapping[index], *box) for index, *box in original_boxes if index in mapping]
-    if not boxes:
+    if not boxes and (not allow_negative or not original_boxes):
         raise ValueError("No target boxes; excluded from the positive public subset")
     excluded = Counter(names[index] for index, *_ in original_boxes if index not in mapping)
     image = Image.open(io.BytesIO(dataset.read(member)))
@@ -55,7 +55,8 @@ def candidate(dataset, member, names, mapping):
     return rgb, boxes, excluded
 
 
-def import_fruits(stage, records, archive, version, approval):
+def import_fruits(stage, records, archive, version, approval, *, all_splits=False):
+    source_parts = {"train", "valid", "val", "test"} if all_splits else {"train"}
     with archive.open("rb") as stream:
         archive_sha = file_digest(stream, "sha256").hexdigest()
         stream.seek(0)
@@ -77,7 +78,8 @@ def import_fruits(stage, records, archive, version, approval):
             entries, pixels, groups = [], set(), set()
             for member in sorted(paths):
                 path = PurePosixPath(member)
-                if path.parts[:-1] != ("train", "images") or path.suffix.lower() not in SUFFIXES:
+                if (len(path.parts) != 3 or path.parts[0] not in source_parts or
+                        path.parts[1] != "images" or path.suffix.lower() not in SUFFIXES):
                     continue
                 if selected is not None and member not in selected:
                     continue
@@ -86,7 +88,9 @@ def import_fruits(stage, records, archive, version, approval):
                 entry = {"member": member, "group": group}
                 entries.append(entry)
                 try:
-                    rgb, boxes, excluded = candidate(dataset, member, names, mapping)
+                    rgb, boxes, excluded = candidate(
+                        dataset, member, names, mapping, allow_negative=all_splits
+                    )
                 except (KeyError, ValueError, OSError) as exc:
                     entry["rejected"] = str(exc)
                     continue
@@ -101,13 +105,13 @@ def import_fruits(stage, records, archive, version, approval):
                 (stage / label).write_text(
                     "".join(" ".join(map(str, box)) + "\n" for box in boxes), encoding="ascii")
                 entry.update(image=image, label=label, pixel_sha256=fingerprint,
-                             excluded_labels=dict(excluded))
+                             excluded_labels=dict(excluded), negative_candidate=not boxes)
                 if selected is not None:
                     records.append(dict(image=image, label=label, series=group,
-                                        source="roboflow-572-fruits-vegetables", split="train",
+                                        source=ROBOFLOW, split=None if all_splits else "train",
                                         original_image=member, provenance=provenance))
             if selected is not None and selected != {row["original_image"] for row in records}:
-                raise ValueError("Approval includes missing, rejected or non-train members")
+                raise ValueError("Approval includes missing, rejected or excluded split members")
     group_counts = Counter(entry["group"] for entry in entries if "image" in entry)
     pixel_counts = Counter(entry["pixel_sha256"] for entry in entries if "image" in entry)
     for entry in entries:

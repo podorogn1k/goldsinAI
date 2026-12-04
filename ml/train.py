@@ -6,7 +6,7 @@ from pathlib import Path
 import platform
 import subprocess
 
-from .data import check_limits, inspect, read_manifest
+from .data import check_limits, inspect, public_report, read_manifest
 from .detector import IMAGE_SIZE, NAMES, load_model
 from .evaluate import digest
 
@@ -16,7 +16,9 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--own-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--own-only", action="store_true")
+    mode.add_argument("--roboflow-only", action="store_true")
     parser.add_argument("--code-version", help="Commit identifier for a copy without Git metadata")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu")
@@ -28,8 +30,8 @@ def main():
     if min(args.epochs, args.batch, args.imgsz) < 1 or args.workers < 0:
         parser.error("epochs, batch and imgsz must be positive; workers must be nonnegative")
     rows = read_manifest(args.manifest)
-    inspect(rows)
-    report = check_limits(rows)
+    inspect(rows, roboflow_only=args.roboflow_only)
+    report = public_report(rows, ("train", "val")) if args.roboflow_only else check_limits(rows)
     if any(row["split"] == "organizer" for row in rows):
         raise ValueError("Keep organizer data separate")
     root = args.manifest.resolve().parent
@@ -61,7 +63,7 @@ def main():
                   imgsz=args.imgsz, workers=args.workers, deterministic=True, amp=False,
                   optimizer="AdamW", lr0=0.001)
     metadata = dict(
-        config=config, code_version=code_version, own_only=args.own_only,
+        config=config, code_version=code_version, own_only=args.own_only, roboflow_only=args.roboflow_only,
         initial_weights_sha256=digest(args.weights), manifest_sha256=digest(args.manifest),
         dataset_sample_sha256=[{"image": digest(row["image"]), "label": digest(row["label"])}
                                for row in rows],

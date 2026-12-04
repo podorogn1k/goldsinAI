@@ -1,4 +1,4 @@
-"""Evaluate the detector and freeze the operating point on own validation."""
+"""Evaluate the detector and freeze the operating point on validation."""
 import argparse
 from hashlib import file_digest, sha256
 import json
@@ -8,7 +8,7 @@ from statistics import mean, median
 from time import perf_counter
 
 from . import detector as detector_module
-from .data import check_limits, inspect, read_manifest
+from .data import check_limits, inspect, public_report, read_manifest
 from .detector import CLASSES, IMAGE_SIZE, MAX_DETECTIONS, NMS_IOU, Detector, load_rgb
 
 AP_FLOOR = 0.001
@@ -132,29 +132,42 @@ def collect(rows, detector, timed=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("split", choices=["val", "organizer"])
+    parser.add_argument("split", choices=["val", "test", "organizer"])
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--frozen", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--roboflow-only", action="store_true")
+    parser.add_argument("--comparison", type=Path, help="Frozen model selection required for Roboflow test")
     args = parser.parse_args()
+    if args.split == "test" and (not args.roboflow_only or args.comparison is None):
+        parser.error("test requires --roboflow-only and --comparison")
+    if args.split != "test" and args.comparison is not None:
+        parser.error("--comparison only applies to test")
+    if args.split == "organizer" and args.roboflow_only:
+        parser.error("organizer uses its own manifest")
     if args.out.exists() or args.out.resolve() == args.frozen.resolve():
         parser.error("--out must be a new file distinct from --frozen")
-    all_rows = read_manifest(args.manifest)
-    if args.split == "val" and any(row["split"] == "organizer" for row in all_rows):
-        raise ValueError("Keep organizer data separate from validation")
-    inspect(all_rows)
-    rows = [row for row in all_rows if row["split"] == args.split]
-    if args.split == "organizer":
-        check_limits(rows, organizer=True)
+    if args.split != "val":
         frozen = json.loads(args.frozen.read_text(encoding="utf-8"))
         if settings(args.weights, args.device, frozen["threshold"]) != frozen:
             raise ValueError("Runtime differs from frozen validation settings")
+        if args.split == "test":
+            comparison = json.loads(args.comparison.read_text(encoding="utf-8"))
+            if comparison["settings"] != frozen or comparison.get("validation_source") != "roboflow":
+                raise ValueError("Test requires the Roboflow validation winner and its frozen settings")
+    elif args.frozen.exists():
+        raise FileExistsError(args.frozen)
+    all_rows = read_manifest(args.manifest)
+    if args.split == "val" and any(row["split"] == "organizer" for row in all_rows):
+        raise ValueError("Keep organizer data separate from validation")
+    inspect(all_rows, roboflow_only=args.roboflow_only)
+    rows = [row for row in all_rows if row["split"] == args.split]
+    if args.roboflow_only:
+        public_report(all_rows, ("test",) if args.split == "test" else ("train", "val"))
     else:
-        check_limits(all_rows)
-        if args.frozen.exists():
-            raise FileExistsError(args.frozen)
+        check_limits(rows if args.split == "organizer" else all_rows, organizer=args.split == "organizer")
     detector = Detector(args.weights, args.device, AP_FLOOR)
     frames, _ = collect(rows, detector)
     outcomes = outcomes_for(frames)
@@ -184,6 +197,7 @@ def main():
                         for row, (_, detections) in zip(rows, actual)],
     }
     if args.split == "val":
+        report["validation_source"] = "roboflow" if args.roboflow_only else "own"
         report["validation_samples"] = [
             {"image": digest(row["image"]), "label": digest(row["label"])} for row in rows
         ]

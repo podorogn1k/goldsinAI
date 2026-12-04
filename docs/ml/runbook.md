@@ -45,6 +45,8 @@ SHA-256 файлов, скачанных из указанного релиза:
 
 ## Данные
 
+Для запуска без собственной съёмки используйте [режим Roboflow](#запуск-без-собственной-съёмки).
+
 Манифест JSON Lines содержит по одной строке на изображение. Пути считаются
 относительно манифеста. Допускаются абсолютные пути на этапе подготовки, но
 перед передачей используйте переносимый манифест, созданный командой merge.
@@ -129,6 +131,60 @@ python -m ml.data merge ../goldsin-artifacts/own-split.jsonl ../goldsin-artifact
 
 Фактический ZIP Roboflow в этой проверке получить не удалось. До обучения
 проверьте экспорт, происхождение кадров и итоговую статистику после аудита.
+
+### Запуск без собственной съёмки
+
+Режим ниже использует только 572_FRUITS_VEGETABLES v1. Для сдачи `AGENTS.md`
+по-прежнему указывает собственную съёмку как отдельное требование. Метрики
+разбиения Roboflow описывают перенос только между группами этого датасета.
+
+Дважды передайте `--all-splits`, чтобы проверить исходные train, valid и test
+вместе и собрать новое разбиение. В аудите оставляйте по одному снимку на
+оригинал. Исключайте аугментированные и переименованные копии независимо от
+исходной папки. Для `negative_candidate` проверьте, что в кадре действительно
+нет ни одного из четырёх целевых фруктов. Отдельно проверяйте метку `oren`.
+
+```powershell
+$artifacts = "../goldsin-artifacts"
+$archive = "$artifacts/572-fruits-vegetables-v1.zip"
+python -m ml.download roboflow-fruits --version 1 --all-splits --archive $archive --out "$artifacts/public-review"
+# После ручного аудита сохраните public-approved.json с SHA-256 и списком approved.
+python -m ml.download roboflow-fruits --version 1 --all-splits --archive $archive --approved "$artifacts/public-approved.json" --out "$artifacts/public-approved"
+python -m ml.data split --roboflow-only "$artifacts/public-approved/manifest.jsonl" --seed 42 --out "$artifacts/roboflow-split"
+```
+
+Целевые доли по группам составляют примерно 70% train, 15% validation и
+15% test. Для малого набора доли могут сместиться. Проверьте числа кадров,
+отрицательных сцен и объектов по классам в напечатанном отчёте. При дефиците
+добавьте независимые одобренные группы или увеличьте число попыток
+разбиения через `--attempts`. Храните `test.jsonl` для финального прогона.
+
+```powershell
+$split = "$artifacts/roboflow-split"
+$device = "cpu"
+$common = @("--roboflow-only", "--manifest", "$split/manifest.jsonl", "--device", $device)
+foreach ($model in @("yolo11n", "yolo11s")) {
+    $run = "$artifacts/public-$model"
+    python -m ml.train @common --weights "$artifacts/$model.pt" --out "$run" --seed 42 --epochs 50 --batch 8 --imgsz 640 --workers 0
+    if ($LASTEXITCODE -ne 0) { throw "Training failed for $model" }
+    python -m ml.evaluate val @common --weights "$run/fit/weights/best.pt" --frozen "$run/frozen.json" --out "$run/val.json"
+    if ($LASTEXITCODE -ne 0) { throw "Validation failed for $model" }
+}
+$comparison = "$artifacts/public-comparison.json"
+python -m ml.compare --yolo11n "$artifacts/public-yolo11n/val.json" --yolo11s "$artifacts/public-yolo11s/val.json" --out $comparison
+if ($LASTEXITCODE -ne 0) { throw "Validation comparison failed" }
+$winner = (Get-Content -Raw $comparison | ConvertFrom-Json).selected_model
+$run = "$artifacts/public-$winner"
+python -m ml.evaluate test --roboflow-only --manifest "$split/test.jsonl" --device $device --weights "$run/fit/weights/best.pt" --frozen "$run/frozen.json" --comparison $comparison --out "$run/test.json"
+```
+
+Группы распределяются ориентировочно в долях 70/15/15. В каждой части
+должны быть все четыре класса. Если аудиту удалось подтвердить отрицательные
+кадры минимум в трёх независимых группах, каждая часть также получает
+отрицательные примеры. Сохраните распечатанную статистику разбиения.
+
+Только validation используется для выбора модели и порога. Результат test
+публикуется отдельным отчётом с теми же зафиксированными весами и порогом.
 
 ## Обучение и дообучение
 

@@ -15,6 +15,8 @@ def main():
     parser.add_argument("--version", type=int, choices=[1], required=True,
                         help="Version of 572_FRUITS_VEGETABLES")
     parser.add_argument("--approved", type=Path, help="Reviewed Roboflow member list and archive SHA-256")
+    parser.add_argument("--all-splits", action="store_true",
+                        help="Review archive splits together for new grouped train/val/test partitions")
     args = parser.parse_args()
     output = args.out.resolve()
     if output.exists():
@@ -25,7 +27,7 @@ def main():
         (stage / "images").mkdir(parents=True)
         (stage / "labels").mkdir()
         records = []
-        import_fruits(stage, records, args.archive, args.version, args.approved)
+        import_fruits(stage, records, args.archive, args.version, args.approved, all_splits=args.all_splits)
         if args.approved is None:
             print("Review audit.json, images and labels before generating a train manifest")
         else:

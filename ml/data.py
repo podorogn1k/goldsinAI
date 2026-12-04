@@ -13,6 +13,8 @@ from .detector import NAMES, load_rgb
 
 SUFFIXES = {".png", ".jpg", ".jpeg"}
 PARTS = {"train", "val", "organizer"}
+ROBOFLOW = "roboflow-572-fruits-vegetables"
+PUBLIC_PARTS = ("train", "val", "test")
 
 
 def read_manifest(path):
@@ -65,7 +67,10 @@ def pixel_digest(image):
     return sha256(f"{image.width}x{image.height}:".encode() + image.tobytes()).hexdigest()
 
 
-def inspect(rows, *, unassigned=False):
+def inspect(rows, *, unassigned=False, roboflow_only=False):
+    if roboflow_only and any(row.get("source") != ROBOFLOW for row in rows):
+        raise ValueError("This mode requires only audited 572_FRUITS_VEGETABLES rows")
+    parts = PUBLIC_PARTS if roboflow_only else PARTS
     hashes, series = {}, defaultdict(set)
     for row in rows:
         path = Path(row["image"])
@@ -87,9 +92,9 @@ def inspect(rows, *, unassigned=False):
         if not isinstance(row.get("source"), str) or not row["source"].strip():
             raise ValueError(f"Missing source: {path}")
         part = row.get("split")
-        if not (part in PARTS or (unassigned and part is None)):
+        if not (part in parts or (unassigned and part is None)):
             raise ValueError(f"Invalid split: {path}: {part}")
-        if row["source"] not in {"own", "organizer"} and part != "train":
+        if not roboflow_only and row["source"] not in {"own", "organizer"} and part != "train":
             raise ValueError(f"External images are train-only: {path}")
         if (row["source"] == "organizer") != (part == "organizer"):
             raise ValueError(f"Organizer images require separate source and split: {path}")
@@ -168,7 +173,49 @@ def assign_series(rows, seed, attempts):
                      "increase attempts, assign whole series manually or collect more data")
 
 
-def materialize(rows, output):
+def public_report(rows, parts):
+    if {row["split"] for row in rows} != set(parts):
+        raise ValueError(f"Expected exactly these Roboflow splits: {', '.join(parts)}")
+    report = {}
+    for part in parts:
+        counts = dict(zip(STAT_NAMES, stats([row for row in rows if row["split"] == part])))
+        if any(not counts[name] for name in NAMES.values()):
+            raise ValueError(f"Roboflow {part} requires all four classes: {counts}")
+        report[part] = counts
+    return report
+
+
+def assign_roboflow(rows, seed, attempts):
+    if attempts < 1:
+        raise ValueError("attempts must be positive")
+    groups = defaultdict(list)
+    for row in rows:
+        if row.get("split") is not None:
+            raise ValueError("Import with --all-splits to create unassigned Roboflow rows")
+        groups[row["series"]].append(row)
+    classes = {key: {box[0] for row in group for box in row["boxes"]}
+               for key, group in groups.items()}
+    negatives = {key for key, group in groups.items() if any(not row["boxes"] for row in group)}
+    if any(sum(index in group for group in classes.values()) < 3 for index in NAMES):
+        raise ValueError("Need at least three independent groups for every class")
+    keys = sorted(groups)
+    holdout = max(min(4, len(keys) // 3), round(0.15 * len(keys)))
+    rng = random.Random(seed)
+    for _ in range(attempts):
+        rng.shuffle(keys)
+        partitions = (keys[2 * holdout:], keys[:holdout], keys[holdout:2 * holdout])
+        if all(set().union(*(classes[key] for key in part)) == NAMES.keys() and
+               (len(negatives) < 3 or not negatives.isdisjoint(part))
+               for part in partitions):
+            for split, part in zip(PUBLIC_PARTS, partitions):
+                for key in part:
+                    for row in groups[key]:
+                        row["split"] = split
+            return
+    raise ValueError("Could not put all four classes in each split; review group coverage")
+
+
+def materialize(rows, output, *, separate_test=False):
     output = Path(output).resolve()
     if output.exists():
         raise FileExistsError(output)
@@ -192,6 +239,9 @@ def materialize(rows, output):
                             "original_image": row.get("original_image", source.name)})
             if "provenance" in row:
                 records[-1]["provenance"] = row["provenance"]
+        if separate_test:
+            write_manifest(stage / "test.jsonl", [row for row in records if row["split"] == "test"])
+            records = [row for row in records if row["split"] != "test"]
         write_manifest(stage / "manifest.jsonl", records)
         stage.rename(output)
 
@@ -204,12 +254,25 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--attempts", type=int, default=10000)
     parser.add_argument("--organizer", action="store_true")
+    parser.add_argument("--roboflow-only", action="store_true",
+                        help="Split the audited dataset into train/val and a separate test manifest")
     args = parser.parse_args()
     if args.action != "validate" and not args.out:
         parser.error("--out is required")
     if args.organizer and args.action != "validate":
         parser.error("--organizer only applies to validate")
+    if args.roboflow_only and args.action != "split":
+        parser.error("--roboflow-only applies to split")
     rows = [row for path in args.manifest for row in read_manifest(path)]
+    if args.roboflow_only:
+        if args.action != "split" or args.organizer or args.attempts < 1:
+            parser.error("--roboflow-only requires split with positive --attempts")
+        inspect(rows, unassigned=True, roboflow_only=True)
+        assign_roboflow(rows, args.seed, args.attempts)
+        report = public_report(rows, PUBLIC_PARTS)
+        materialize(rows, args.out, separate_test=True)
+        print(json.dumps(report, indent=2))
+        return
     inspect(rows, unassigned=args.action == "split")
     if args.action == "split":
         assign_series(rows, args.seed, args.attempts)
