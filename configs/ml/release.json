@@ -1,8 +1,0 @@
-{
-  "tag": "ml-yolo11s-roboflow-v2-test-01",
-  "sha256": {
-    "best.pt": "795388289026043e4708154c2f7d7a1ae6302b2353ebbc6e63e56403dffb719f",
-    "frozen.json": "b5d7216c9d22830276aa81f8475ee43c0b1e75a0cd418492f06207b1239fe288",
-    "test.json": "6fc772185889d65b0e7815799a63d0184b823979df38eb52a5e3fdc0065544ba"
-  }
-}
