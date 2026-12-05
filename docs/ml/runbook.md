@@ -5,6 +5,21 @@
 Для приложения используйте дообученные четырёхклассовые `best.pt` и порог из
 итогового `frozen.json`. [Контракт детектора](../detection-contract.md).
 
+## Предварительный релиз Fruit Detection and Classification v2
+
+Из корня этой ветки загрузите `best.pt`, `frozen.json` и `test.json` из
+[релиза ml-yolo11s-roboflow-v2-test-01](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-yolo11s-roboflow-v2-test-01).
+Команда проверит SHA-256 каждого файла и сохранит комплект в
+`.model-artifacts/ml-yolo11s-roboflow-v2-test-01/`.
+
+```powershell
+python -m ml.release
+$modelDir = Resolve-Path .model-artifacts/ml-yolo11s-roboflow-v2-test-01
+$env:GOLDSIN_WEIGHTS = Join-Path $modelDir best.pt
+$env:GOLDSIN_CONFIDENCE = (Get-Content (Join-Path $modelDir frozen.json) -Raw | ConvertFrom-Json).threshold.ToString([Globalization.CultureInfo]::InvariantCulture)
+$env:GOLDSIN_DEVICE = "cpu"
+```
+
 ## Окружение
 
 Из корня репозитория активируйте отдельное окружение Python 3.12. Пример для
