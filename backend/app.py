@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 from .config import PROJECT_ROOT, Settings
 from .detector import DetectorRunner
 from .errors import AppError
+from .nutrition import catalog
 from .schemas import CLASSES, SaveScene
 from .service import AnalysisService
 from .storage import SceneStore, now_iso
@@ -67,6 +68,14 @@ def csv_export(records):
 		"y_min",
 		"x_max",
 		"y_max",
+		"nutrition_catalog",
+		"nutrition_complete",
+		"total_kcal",
+		*[
+			f"{name}_{field}"
+			for name in CLASSES.values()
+			for field in ("mass_g", "kcal_per_100g", "kcal", "fdc_id")
+		],
 	]
 	writer = csv.DictWriter(output, fieldnames=columns)
 	writer.writeheader()
@@ -88,6 +97,16 @@ def csv_export(records):
 			"height": scene["image"]["height"],
 			**scene["counts"],
 		}
+		nutrition = scene.get("nutrition")
+		if nutrition is not None:
+			base.update(
+				nutrition_catalog=nutrition["catalog_version"],
+				nutrition_complete=nutrition["complete"],
+				total_kcal=nutrition["total_kcal"],
+			)
+			for name, item in nutrition["items"].items():
+				for field in ("mass_g", "kcal_per_100g", "kcal", "fdc_id"):
+					base[f"{name}_{field}"] = item[field]
 
 		# Сцена без объектов тоже занимает строку и не теряется при экспорте.
 		for detection in scene["detections"] or [None]:
@@ -175,7 +194,11 @@ def create_app(settings: Settings | None = None, detector=None):
 
 	@app.post("/api/scenes")
 	def save_scene(payload: SaveScene):
-		return store.save(str(payload.analysis_id))
+		return store.save(str(payload.analysis_id), payload.masses_g)
+
+	@app.get("/api/nutrition")
+	def nutrition_catalog():
+		return catalog()
 
 	@app.get("/api/scenes")
 	def scenes(

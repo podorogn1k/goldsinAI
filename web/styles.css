@@ -830,6 +830,123 @@ h1 span {
 	background: var(--orange-bg);
 }
 
+.nutrition-section {
+	margin: 20px 24px 0;
+	padding-top: 18px;
+	border-top: 1px solid var(--line);
+}
+
+.nutrition-section h3 {
+	font-size: 1rem;
+	margin: 0 0 7px;
+}
+
+.nutrition-help,
+.nutrition-status,
+.nutrition-source {
+	font-size: 0.75rem;
+	line-height: 1.5;
+	color: var(--muted);
+}
+
+.nutrition-help {
+	margin: 0 0 12px;
+}
+
+.nutrition-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 92px 74px;
+	align-items: center;
+	gap: 9px;
+	padding: 10px 0;
+	border-top: 1px solid #edf2ee;
+}
+
+.nutrition-food label {
+	display: block;
+	font-size: 0.83rem;
+	font-weight: 600;
+}
+
+.nutrition-rate {
+	font-size: 0.68rem;
+	color: var(--muted);
+}
+
+.nutrition-weight {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+
+.nutrition-weight input {
+	width: 100%;
+	min-width: 0;
+	min-height: 38px;
+	border: 1px solid #cddcd2;
+	border-radius: 7px;
+	padding: 6px 7px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.875rem;
+}
+
+.nutrition-weight input[aria-invalid="true"] {
+	border-color: var(--apple);
+}
+
+.nutrition-kcal {
+	text-align: right;
+	font-size: 0.8rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.nutrition-total {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 14px;
+	margin-top: 9px;
+	border-radius: 10px;
+	background: var(--green-soft);
+	color: var(--green-dark);
+	font-size: 0.85rem;
+}
+
+.nutrition-total strong {
+	font-size: 1.6rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.nutrition-total small {
+	font-size: 0.8rem;
+	font-weight: 500;
+}
+
+.nutrition-status {
+	margin: 9px 0 7px;
+}
+
+.nutrition-source {
+	font-size: 0.68rem;
+	margin: 0;
+}
+
+.nutrition-source a {
+	color: var(--green-dark);
+}
+
+.history-calories {
+	color: var(--green-dark);
+	font-weight: 600;
+	font-size: 0.875rem;
+	margin: 12px 0 0;
+}
+
 .result-hint {
 	margin: 15px 24px 17px;
 	font-size: 0.875rem;

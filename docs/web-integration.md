@@ -34,14 +34,17 @@ detector = Detector(
 | --- | --- |
 | `GET /api/health` | Статус детектора и лимиты; сервер работает и при `ready=false` |
 | `POST /api/analyze` | Multipart с единственным файлом `file`, вернуть черновик сцены |
-| `POST /api/scenes` | JSON `{"analysis_id":"UUID"}`, явно сохранить серверный результат |
+| `POST /api/scenes` | JSON `{"analysis_id":"UUID","masses_g":{"apple":200}}`, сохранить результат и необязательный расчет калорий; повторный запрос обновляет массу |
+| `GET /api/nutrition` | Локальный справочник калорийности USDA для четырех категорий |
 | `GET /api/scenes?limit=50&offset=0` | История, ответ `items`, `total`, `limit`, `offset` |
 | `GET /api/scenes/{id}` | Одна сохраненная сцена |
 | `GET /api/images/{id}` | Соответствующее ориентированное PNG |
 | `GET /api/export?format=json` | Вся сохраненная история; формат `json` или `csv` |
 | `GET /api/export?format=csv&ids=UUID,UUID` | Выбранные сохраненные сцены, до 500 ID |
 
-Сцена: `id`, `filename`, `created_at`, `saved_at`, `saved`, `image`, `image_url`, `detections`, `counts`, `total_objects`, `mode`, `duration_ms`, `detector`. Даты UTC ISO 8601. `image` и `detections` соответствуют контракту ML. Счетчики содержат все четыре класса с нулями. До явного сохранения `saved=false`, `saved_at=null`. Повторное сохранение сохраняет первоначальную дату сохранения.
+Сцена: `id`, `filename`, `created_at`, `saved_at`, `saved`, `image`, `image_url`, `detections`, `counts`, `total_objects`, `mode`, `duration_ms`, `detector`, `nutrition`. Даты UTC ISO 8601. `image` и `detections` соответствуют контракту ML. Счетчики содержат все четыре класса с нулями. До явного сохранения `saved=false`, `saved_at=null`, `nutrition=null`. Повторное сохранение сохраняет первоначальную дату сохранения.
+
+`masses_g` — общий вес съедобной части каждой категории, не вес одного объекта. Поле необязательно: старые клиенты продолжают сохранять сцены прежним запросом. Калории рассчитываются веб-сервером отдельно от ML-контракта; детекции и счетчики не изменяются. Ввод, источники, формат `nutrition` и экспорт описаны в [расчете калорий](nutrition.md).
 
 Ошибки: `{"error":{"code":"...","message":"..."}}`. 400 - поврежденное изображение; 413 - лимит файла или пикселей; 415 - неподдерживаемый формат; 422 - неверный запрос; 404 - неизвестная запись; 503 - детектор недоступен; 502 - сбой инференса или нарушение контракта результата.
 

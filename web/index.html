@@ -147,12 +147,12 @@
 						<p class="eyebrow"><span class="eyebrow-line"></span>Фрукты в фокусе</p>
 						<h1>Один снимок.<br /><span>Всё по полочкам.</span></h1>
 						<p class="lead">
-							Находите фрукты на фотографии, считайте<br class="desktop-break" />
-							и сохраняйте результаты в одном месте.
+							Сфотографируйте фрукты, укажите вес<br class="desktop-break" />
+							и узнайте калорийность своей тарелки.
 						</p>
 						<div class="intro-tags">
 							<span>4 вида фруктов</span><span>JPEG и PNG</span
-							><span>Локальная обработка</span>
+							><span>Расчет калорий</span>
 						</div>
 					</div>
 					<div class="intro-art" aria-hidden="true">
@@ -359,6 +359,45 @@
 								><strong id="count-orange">—</strong>
 							</div>
 						</div>
+						<section
+							id="nutrition-section"
+							class="nutrition-section"
+							aria-labelledby="nutrition-title"
+							hidden
+						>
+							<h3 id="nutrition-title">Калорийность тарелки</h3>
+							<p class="nutrition-help" id="nutrition-help">
+								Укажите общий вес съедобной части каждой категории в граммах. Для
+								бананов и апельсинов — без кожуры.
+							</p>
+							<div id="nutrition-unavailable" class="nutrition-help" hidden>
+								Справочник калорийности не загрузился.
+								<button id="retry-nutrition" class="text-button" type="button">
+									Повторить
+								</button>
+							</div>
+							<div id="nutrition-rows" class="nutrition-rows"></div>
+							<div class="nutrition-total" aria-live="polite">
+								<span id="nutrition-total-label">Калорийность</span>
+								<strong
+									><span id="nutrition-total">—</span> <small>ккал</small></strong
+								>
+							</div>
+							<p
+								id="nutrition-status"
+								class="nutrition-status"
+								aria-live="polite"
+							></p>
+							<p class="nutrition-source">
+								Справочные значения для сырых фруктов:
+								<a
+									href="https://fdc.nal.usda.gov/download-datasets/"
+									target="_blank"
+									rel="noopener noreferrer"
+									>USDA FoodData Central</a
+								>. Если модель пропустила фрукт, его вес можно внести вручную.
+							</p>
+						</section>
 						<p id="result-hint" class="result-hint" aria-live="polite">
 							Выберите фотографию, чтобы начать.
 						</p>

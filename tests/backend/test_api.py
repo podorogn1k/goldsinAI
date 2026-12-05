@@ -116,6 +116,160 @@ def assert_error(response, status: int) -> None:
 	assert isinstance(error["message"], str) and error["message"]
 
 
+def test_nutrition_catalog_is_local_and_identifies_usda_records(client: TestClient):
+	response = client.get("/api/nutrition")
+	assert response.status_code == 200
+	catalog = response.json()
+	assert catalog["mass_basis"] == "edible_portion"
+	assert {
+		name: (food["fdc_id"], food["kcal_per_100g"]) for name, food in catalog["foods"].items()
+	} == {
+		"apple": (171688, 52),
+		"banana": (173944, 89),
+		"pear": (169118, 57),
+		"orange": (169097, 47),
+	}
+	assert all(str(food["fdc_id"]) in food["source_url"] for food in catalog["foods"].values())
+
+
+def test_calories_use_total_category_mass_and_survive_restart(settings: Settings):
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		analysis = analyze(client)
+		assert analysis["nutrition"] is None
+		response = client.post(
+			"/api/scenes",
+			json={"analysis_id": analysis["id"], "masses_g": {"apple": 200, "banana": 150}},
+		)
+		assert response.is_success, response.text
+		scene = response.json()
+		nutrition = scene["nutrition"]
+		# Два яблока суммарной массой 200 г дают 104 ккал, а не 208.
+		assert scene["counts"]["apple"] == 2
+		assert nutrition["items"]["apple"]["kcal"] == 104
+		assert nutrition["items"]["banana"]["kcal"] == 133.5
+		assert nutrition["total_kcal"] == 237.5
+		assert nutrition["complete"] is True
+		assert nutrition["missing_classes"] == []
+		assert nutrition["items"]["apple"]["fdc_id"] == 171688
+		assert scene["detections"] == analysis["detections"]
+		assert save(client, analysis)["nutrition"] == nutrition
+
+	with TestClient(create_app(settings, detector=RecordingDetector())) as restarted:
+		assert restarted.get(f'/api/scenes/{scene["id"]}').json()["nutrition"] == nutrition
+		assert restarted.get("/api/scenes").json()["items"][0]["nutrition"] == nutrition
+
+
+def test_partial_calories_do_not_treat_missing_mass_as_zero(client: TestClient):
+	analysis = analyze(client)
+	scene = client.post(
+		"/api/scenes", json={"analysis_id": analysis["id"], "masses_g": {"apple": 200}}
+	).json()
+	assert scene["nutrition"]["total_kcal"] == 104
+	assert scene["nutrition"]["complete"] is False
+	assert scene["nutrition"]["missing_classes"] == ["banana"]
+	assert "banana" not in scene["nutrition"]["items"]
+
+
+def test_saved_calories_can_be_updated_or_cleared_without_rerunning_detection(
+	client: TestClient, detector: RecordingDetector
+):
+	analysis = analyze(client)
+	scene = save(client, analysis)
+	# Можно указать массу пропущенного моделью апельсина; детекции остаются исходными.
+	updated = client.post(
+		"/api/scenes",
+		json={"analysis_id": scene["id"], "masses_g": {"apple": 200, "banana": 150, "orange": 100}},
+	).json()
+	assert updated["nutrition"]["total_kcal"] == 284.5
+	assert updated["saved_at"] == scene["saved_at"]
+	assert updated["counts"] == scene["counts"]
+	assert updated["detections"] == scene["detections"]
+	assert len(detector.images) == 1
+	cleared = client.post("/api/scenes", json={"analysis_id": scene["id"], "masses_g": {}}).json()
+	assert cleared["nutrition"] is None
+	assert cleared["saved_at"] == scene["saved_at"]
+	assert client.get("/api/scenes").json()["total"] == 1
+
+
+def test_zero_mass_and_rounding_are_explicit(client: TestClient):
+	analysis = analyze(client)
+	scene = client.post(
+		"/api/scenes",
+		json={
+			"analysis_id": analysis["id"],
+			"masses_g": {"apple": 0, "banana": 0.5, "pear": 100000},
+		},
+	).json()
+	assert scene["nutrition"]["complete"] is True
+	assert scene["nutrition"]["items"]["apple"]["kcal"] == 0
+	assert scene["nutrition"]["items"]["banana"]["kcal"] == 0.4
+	assert scene["nutrition"]["total_kcal"] == 57000.4
+
+
+@pytest.mark.parametrize(
+	"masses",
+	[
+		{"apple": -1},
+		{"apple": 100000.1},
+		{"apple": 0.01},
+		{"apple": "200"},
+		{"apple": True},
+		{"apple": None},
+		{"bread": 100},
+		{"apple": float("inf")},
+		{"apple": float("nan")},
+	],
+)
+def test_invalid_masses_are_rejected_without_saving(client: TestClient, masses: dict):
+	import json
+
+	analysis = analyze(client)
+	response = client.post(
+		"/api/scenes",
+		content=json.dumps({"analysis_id": analysis["id"], "masses_g": masses}),
+		headers={"Content-Type": "application/json"},
+	)
+	assert_error(response, 422)
+	assert client.get("/api/scenes").json()["total"] == 0
+
+
+def test_calorie_snapshot_and_export_keep_original_reference(client: TestClient, monkeypatch):
+	from backend.nutrition import FOODS
+
+	analysis = analyze(client)
+	scene = client.post(
+		"/api/scenes",
+		json={"analysis_id": analysis["id"], "masses_g": {"apple": 200, "banana": 150}},
+	).json()
+	monkeypatch.setitem(FOODS, "apple", {**FOODS["apple"], "kcal_per_100g": 999})
+	exported = client.get("/api/export", params={"format": "json", "ids": scene["id"]}).json()
+	assert exported["records"][0]["nutrition"] == scene["nutrition"]
+	assert exported["records"][0]["nutrition"]["items"]["apple"]["kcal_per_100g"] == 52
+	response = client.get("/api/export", params={"format": "csv", "ids": scene["id"]})
+	rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+	assert len(rows) == 3
+	for row in rows:
+		assert float(row["apple_mass_g"]) == 200
+		assert float(row["apple_kcal"]) == 104
+		assert float(row["total_kcal"]) == 237.5
+		assert row["pear_mass_g"] == ""
+		assert row["nutrition_complete"] == "True"
+
+
+def test_old_scene_without_nutrition_remains_readable(client: TestClient, settings: Settings):
+	analysis = analyze(client)
+	legacy = dict(analysis)
+	del legacy["nutrition"]
+	legacy["id"] = str(uuid4())
+	SceneStore(settings.data_dir).insert(legacy)
+	scene = save(client, legacy)
+	assert scene["nutrition"] is None
+	assert client.get(f'/api/scenes/{scene["id"]}').json()["nutrition"] is None
+	response = client.get("/api/export", params={"format": "csv", "ids": scene["id"]})
+	rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+	assert rows[0]["total_kcal"] == ""
+
+
 def test_analyze_save_and_history_survive_restart(settings: Settings):
 	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
 		analysis = analyze(client)
@@ -443,6 +597,12 @@ def test_archived_demo_scenes_remain_marked_without_a_runtime_demo_detector(
 		csv_response = client.get("/api/export", params={"format": "csv"})
 		rows = list(csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig"))))
 		assert rows and {row["mode"] for row in rows} == {"demo"}
+		assert_error(
+			client.post(
+				"/api/scenes", json={"analysis_id": scene["id"], "masses_g": {"apple": 200}}
+			),
+			422,
+		)
 
 
 def test_inference_exception_is_an_error_and_creates_no_exportable_scene(settings: Settings):

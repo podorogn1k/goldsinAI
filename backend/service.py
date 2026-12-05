@@ -101,6 +101,7 @@ class AnalysisService:
 			"duration_ms": elapsed,
 			"saved": False,
 			"detector": dict(self.runner.metadata),
+			"nutrition": None,
 		}
 
 		image_path = self.store.images / f"{scene_id}.png"

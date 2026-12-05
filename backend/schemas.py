@@ -3,8 +3,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .nutrition import MAX_MASS_G
+
 CLASSES = {1: "apple", 2: "banana", 3: "pear", 4: "orange"}
 FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+FruitName = Literal["apple", "banana", "pear", "orange"]
+MassGrams = Annotated[
+	float, Field(strict=True, allow_inf_nan=False, ge=0, le=MAX_MASS_G, multiple_of=0.1)
+]
 
 
 class Dimensions(BaseModel):
@@ -44,3 +50,4 @@ class DetectorResult(BaseModel):
 class SaveScene(BaseModel):
 	model_config = ConfigDict(extra="forbid")
 	analysis_id: UUID
+	masses_g: dict[FruitName, MassGrams] | None = None

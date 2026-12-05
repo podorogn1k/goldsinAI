@@ -17,6 +17,8 @@
 		objectUrl: null,
 		imageVersion: 0,
 		scene: null,
+		nutritionCatalog: null,
+		massInputs: {},
 		busy: null,
 		health: null,
 		healthLoading: false,
@@ -42,6 +44,7 @@
 	}
 
 	const numberFormat = new Intl.NumberFormat("ru-RU");
+	const calorieFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 	const dateFormat = new Intl.DateTimeFormat("ru-RU", {
 		day: "numeric",
 		month: "short",
@@ -180,7 +183,12 @@
 		const busy = Boolean(state.busy);
 
 		$("analyze-button").disabled = busy || !state.file || !state.health?.detector?.ready;
-		$("save-button").disabled = busy || !state.scene || Boolean(state.scene.saved);
+		const massChanged = nutritionDirty();
+		const massesValid = validMassInputs();
+		$("save-button").disabled =
+			busy || !state.scene || (state.scene.saved && !massChanged) || !massesValid;
+		for (const input of $("nutrition-rows").querySelectorAll("input"))
+			input.disabled = busy || !state.nutritionCatalog;
 		$("choose-another").disabled = busy;
 		$("file-input").disabled = busy;
 		$("drop-zone").setAttribute("aria-disabled", String(busy));
@@ -193,16 +201,27 @@
 		$("save-label").textContent =
 			state.busy === "save"
 				? "Сохраняем…"
-				: state.scene?.saved
+				: state.scene?.saved && !massChanged
 					? "Сохранено в истории"
-					: "Сохранить результат";
-		$("save-icon-use").setAttribute("href", state.scene?.saved ? "#icon-check" : "#icon-save");
+					: state.scene?.saved
+						? "Сохранить изменения"
+						: "Сохранить результат";
+		$("save-icon-use").setAttribute(
+			"href",
+			state.scene?.saved && !massChanged ? "#icon-check" : "#icon-save",
+		);
 
 		$("analysis-view").setAttribute("aria-busy", String(busy));
+		if (state.scene?.saved && state.scene.mode !== "demo" && !busy) {
+			$("result-state").textContent = massChanged ? "Есть изменения" : "Сохранено";
+			$("result-hint").textContent = massChanged
+				? "Сохраните новый вес, чтобы обновить расчет в истории и экспорте."
+				: "Результат сохранён. Его можно открыть в истории или скачать.";
+		}
 		$("scene-export").hidden = !state.scene?.saved;
 
 		for (const button of document.querySelectorAll("[data-scene-export]"))
-			button.disabled = state.exporting || busy;
+			button.disabled = state.exporting || busy || massChanged || !massesValid;
 
 		updateSelectionControls();
 	}
@@ -260,6 +279,7 @@
 
 	function clearResults() {
 		state.scene = null;
+		state.massInputs = {};
 		state.selectedDetection = null;
 
 		$("total-count").textContent = "—";
@@ -284,6 +304,7 @@
 		$("objects-count").textContent = "0";
 		$("object-list-help").hidden = true;
 
+		renderNutrition();
 		renderArchiveNotice();
 		syncControls();
 	}
@@ -374,6 +395,12 @@
 		}
 
 		state.scene = scene;
+		state.massInputs = Object.fromEntries(
+			Object.keys(FRUITS).map((key) => [
+				key,
+				scene.nutrition?.items[key]?.mass_g?.toString() ?? "",
+			]),
+		);
 		state.selectedDetection = null;
 		if (fromHistory) state.file = null;
 		releaseObjectUrl();
@@ -428,8 +455,132 @@
 
 		renderDetections();
 		renderBoxes();
+		renderNutrition();
 		renderArchiveNotice();
 		syncControls();
+	}
+
+	function enteredMasses() {
+		return Object.fromEntries(
+			Object.entries(state.massInputs)
+				.filter(([, value]) => value.trim() !== "")
+				.map(([key, value]) => [key, Number(value)]),
+		);
+	}
+
+	function nutritionDirty() {
+		if (!state.scene) return false;
+		const masses = enteredMasses();
+		return Object.keys(FRUITS).some(
+			(key) => masses[key] !== state.scene.nutrition?.items[key]?.mass_g,
+		);
+	}
+
+	function validMassInputs() {
+		return [...$("nutrition-rows").querySelectorAll("input")].every(
+			(input) => input.validity.valid,
+		);
+	}
+
+	async function loadNutrition() {
+		try {
+			state.nutritionCatalog = await requestJSON("/api/nutrition");
+		} catch {
+			state.nutritionCatalog = null;
+		}
+		renderNutrition();
+		syncControls();
+	}
+
+	function renderNutrition() {
+		const visible = state.scene && state.scene.mode !== "demo";
+		$("nutrition-section").hidden = !visible;
+		$("nutrition-rows").replaceChildren();
+		if (!visible) return;
+
+		$("nutrition-unavailable").hidden = Boolean(state.nutritionCatalog);
+		const foods = state.nutritionCatalog?.foods || state.scene.nutrition?.items || {};
+		for (const [key, fruit] of Object.entries(FRUITS)) {
+			if (!foods[key]) continue;
+			const row = element("div", "nutrition-row");
+			const info = element("div", "nutrition-food");
+			const label = element("label", "", fruit.plural);
+			label.htmlFor = `mass-${key}`;
+			const rate = element("a", "nutrition-rate");
+			rate.id = `rate-${key}`;
+			rate.target = "_blank";
+			rate.rel = "noopener noreferrer";
+			info.append(label, rate);
+
+			const weight = element("div", "nutrition-weight");
+			const input = element("input");
+			input.id = `mass-${key}`;
+			input.type = "number";
+			input.inputMode = "decimal";
+			input.min = "0";
+			input.max = String(state.nutritionCatalog?.max_mass_g || 100000);
+			input.step = "0.1";
+			input.placeholder = "Вес";
+			input.value = state.massInputs[key] || "";
+			input.disabled = Boolean(state.busy) || !state.nutritionCatalog;
+			input.setAttribute("aria-label", `${fruit.plural}: общий вес, г`);
+			input.setAttribute("aria-describedby", "nutrition-help nutrition-status");
+			input.addEventListener("input", () => {
+				state.massInputs[key] = input.value;
+				input.setAttribute("aria-invalid", String(!input.validity.valid));
+				renderNutritionSummary();
+				syncControls();
+			});
+			weight.append(input, element("span", "", "г"));
+			const calories = element("output", "nutrition-kcal", "—");
+			calories.id = `kcal-${key}`;
+			calories.setAttribute("aria-label", `${fruit.plural}: калорийность`);
+			row.append(info, weight, calories);
+			$("nutrition-rows").append(row);
+		}
+		renderNutritionSummary();
+	}
+
+	function renderNutritionSummary() {
+		if (!state.scene) return;
+		const masses = enteredMasses();
+		const stored = !nutritionDirty() ? state.scene.nutrition : null;
+		const items = stored?.items || {};
+		const valid = validMassInputs();
+		let totalTenths = 0;
+		for (const key of Object.keys(FRUITS)) {
+			const food = stored?.items[key] || state.nutritionCatalog?.foods[key];
+			if (!food || !$(`rate-${key}`)) continue;
+			$(`rate-${key}`).textContent = `${food.kcal_per_100g} ккал / 100 г`;
+			$(`rate-${key}`).href = food.source_url;
+			if (!stored && masses[key] !== undefined && Number.isFinite(masses[key]) && valid) {
+				const tenths = Math.round(
+					(Math.round(masses[key] * 10) * food.kcal_per_100g) / 100,
+				);
+				items[key] = { kcal: tenths / 10 };
+			}
+			$(`kcal-${key}`).textContent = items[key]
+				? `${calorieFormat.format(items[key].kcal)} ккал`
+				: "—";
+			if (items[key]) totalTenths += Math.round(items[key].kcal * 10);
+		}
+		const missing = Object.keys(FRUITS).filter(
+			(key) => state.scene.counts[key] > 0 && masses[key] === undefined,
+		);
+		const hasMass = Object.keys(masses).length > 0;
+		$("nutrition-total").textContent =
+			hasMass && valid ? calorieFormat.format(stored?.total_kcal ?? totalTenths / 10) : "—";
+		$("nutrition-total-label").textContent =
+			hasMass && missing.length ? "Учтено" : "Калорийность";
+		$("nutrition-status").textContent = !valid
+			? "Введите вес от 0 до 100 000 г с точностью до 0,1 г."
+			: !hasMass
+				? "Введите вес, чтобы рассчитать калории. Пустое поле означает, что вес не указан."
+				: missing.length
+					? `Расчет неполный. Не указан вес: ${missing.map((key) => FRUITS[key].plural.toLowerCase()).join(", ")}.`
+					: "Вес учтен для всех распознанных категорий. Значения справочные.";
+		if (valid && state.scene.saved && nutritionDirty())
+			$("nutrition-status").textContent += " Сохраните изменения перед экспортом.";
 	}
 
 	function renderDetections() {
@@ -600,7 +751,13 @@
 	}
 
 	async function saveScene() {
-		if (!state.scene || state.scene.saved || state.busy) return;
+		if (
+			!state.scene ||
+			(state.scene.saved && !nutritionDirty()) ||
+			state.busy ||
+			!validMassInputs()
+		)
+			return;
 
 		showAnalysisError("");
 		setBusy("save");
@@ -609,7 +766,12 @@
 			const scene = await requestJSON("/api/scenes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ analysis_id: state.scene.id }),
+				body: JSON.stringify({
+					analysis_id: state.scene.id,
+					...(state.nutritionCatalog && state.scene.mode !== "demo"
+						? { masses_g: enteredMasses() }
+						: {}),
+				}),
 			});
 
 			renderScene(scene);
@@ -706,6 +868,14 @@
 			counts.append(element("span", "history-zero", "Без целевых объектов"));
 
 		body.append(name, meta, counts);
+		if (scene.nutrition)
+			body.append(
+				element(
+					"p",
+					"history-calories",
+					`${scene.nutrition.complete ? "" : "Учтено: "}${calorieFormat.format(scene.nutrition.total_kcal)} ккал${scene.nutrition.complete ? "" : " · расчет неполный"}`,
+				),
+			);
 		card.append(label, photo, body);
 		if (scene.mode === "demo") {
 			card.append(element("span", "history-archive-badge", "Архивный деморезультат"));
@@ -916,6 +1086,7 @@
 	$("boxes-toggle").addEventListener("change", renderBoxes);
 
 	$("refresh-health").addEventListener("click", () => void loadHealth());
+	$("retry-nutrition").addEventListener("click", () => void loadNutrition());
 	$("refresh-history").addEventListener("click", () => void loadHistory());
 
 	$("select-all").addEventListener("change", (event) => {
@@ -988,5 +1159,6 @@
 
 	setView(window.location.hash === "#history" ? "history" : "analysis");
 	void loadHealth();
+	void loadNutrition();
 	void loadHistory();
 })();

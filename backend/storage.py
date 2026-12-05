@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 
 from .errors import AppError
+from .nutrition import calculate_nutrition
 
 
 def now_iso():
@@ -44,6 +45,7 @@ class SceneStore:
 		result = json.loads(row["document"])
 		result["saved_at"] = row["saved_at"]
 		result["saved"] = row["saved_at"] is not None
+		result.setdefault("nutrition", None)
 
 		return result
 
@@ -71,17 +73,31 @@ class SceneStore:
 
 		return self.document(row)
 
-	def save(self, analysis_id: str):
+	def save(self, analysis_id: str, masses_g=None):
 		with self.connection() as connection:
-			# COALESCE сохраняет первую дату даже при повторном нажатии «Сохранить».
-			cursor = connection.execute(
-				"UPDATE analyses SET saved_at = COALESCE(saved_at, ?) WHERE id = ?",
-				(now_iso(), analysis_id),
-			)
-			if not cursor.rowcount:
+			# Повторное сохранение не должно затереть расчет из параллельного запроса.
+			connection.execute("BEGIN IMMEDIATE")
+			row = connection.execute(
+				"SELECT * FROM analyses WHERE id = ?", (analysis_id,)
+			).fetchone()
+			if row is None:
 				raise AppError(
 					404, "not_found", "Результат анализа не найден. Загрузите фотографию снова."
 				)
+
+			scene = self.document(row)
+			if masses_g and scene["mode"] == "demo":
+				raise AppError(
+					422, "archived_demo", "Добавьте реальную фотографию для расчета калорий."
+				)
+			if masses_g is not None:
+				scene["nutrition"] = calculate_nutrition(masses_g, scene["counts"])
+
+			# COALESCE сохраняет первую дату даже при повторном нажатии «Сохранить».
+			connection.execute(
+				"UPDATE analyses SET saved_at = COALESCE(saved_at, ?), document = ? WHERE id = ?",
+				(now_iso(), json.dumps(scene, ensure_ascii=False, allow_nan=False), analysis_id),
+			)
 
 		return self.get(analysis_id, saved_only=True)
 
