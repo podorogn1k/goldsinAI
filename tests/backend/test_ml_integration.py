@@ -14,6 +14,7 @@ from backend import detector as web_detector
 from backend.app import create_app
 from backend.config import PROJECT_ROOT, Settings
 from ml import detector as ml_detector
+from ml import target_detector
 
 
 class ModelRows:
@@ -98,6 +99,16 @@ def test_web_uses_actual_ml_v2_detector_and_records_its_configuration(
 			"confidence_threshold": 0.65,
 			"weights_name": checkpoint.name,
 			"weights_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+			"adapter": "four-fruit-v1",
+			"adapter_sha256": hashlib.sha256(
+				Path(target_detector.__file__).read_text(encoding="utf-8").encode()
+			).hexdigest(),
+			"class_mapping": {
+				"0": {"class_id": 1, "class_name": "apple"},
+				"1": {"class_id": 2, "class_name": "banana"},
+				"2": {"class_id": 3, "class_name": "pear"},
+				"3": {"class_id": 4, "class_name": "orange"},
+			},
 		}
 		assert analysis["detector"] == expected_metadata
 
@@ -128,12 +139,14 @@ def test_web_uses_actual_ml_v2_detector_and_records_its_configuration(
 @pytest.mark.parametrize(
 	"names",
 	[
-		{**ml_detector.NAMES, 4: "grape"},
-		{0: "banana", 1: "apple", 2: "pear", 3: "orange"},
+		{0: "apple", 1: "banana", 2: "orange", 3: "grape"},
+		{**ml_detector.NAMES, 4: " Apple "},
+		{"0": "apple", 1: "banana", 2: "pear", 3: "orange"},
+		{0: "apple", 1: "banana", 2: "pear", 3: None},
 	],
-	ids=["extra-class", "wrong-class-ids"],
+	ids=["missing-pear", "ambiguous-apple", "invalid-id", "invalid-name"],
 )
-def test_incompatible_checkpoint_cannot_expand_or_remap_web_classes(
+def test_invalid_checkpoint_mapping_cannot_produce_mislabeled_fruits(
 	tmp_path: Path, monkeypatch, names
 ):
 	checkpoint = tmp_path / "other.pt"
@@ -151,6 +164,111 @@ def test_incompatible_checkpoint_cannot_expand_or_remap_web_classes(
 			== 503
 		)
 		assert client.get("/api/scenes").json()["total"] == 0
+
+
+def test_extra_classes_are_hidden_and_target_ids_are_mapped_by_name(tmp_path, monkeypatch):
+	names = {0: "BANANA", 1: "grape", 2: " Apple ", 3: "lemon", 4: "orange", 5: "pear"}
+	rows = [
+		[1.0, 2.0, 20.0, 25.0, 0.91, 0],
+		[2.0, 2.0, 21.0, 25.0, 0.99, 1],
+		[3.0, 2.0, 22.0, 25.0, 0.86, 2],
+		[4.0, 2.0, 23.0, 25.0, 0.97, 3],
+		[5.0, 2.0, 24.0, 25.0, 0.82, 4],
+		[6.0, 2.0, 25.0, 25.0, 0.71, 5],
+	]
+	model = LocalModelDouble(names)
+	calls = []
+
+	def predict(image, **kwargs):
+		calls.append(kwargs)
+		return [SimpleNamespace(boxes=SimpleNamespace(data=ModelRows(rows)))]
+
+	model.predict = predict
+	monkeypatch.setattr(ml_detector, "load_model", lambda path: model)
+	checkpoint = tmp_path / "six-classes.pt"
+	checkpoint.write_bytes(b"checkpoint stand-in")
+	settings = Settings(data_dir=tmp_path / "storage", weights_path=checkpoint)
+	payload = io.BytesIO()
+	Image.new("RGB", (80, 40), "green").save(payload, "PNG")
+	with TestClient(create_app(settings)) as client:
+		assert client.get("/api/health").json()["detector"]["ready"] is True
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", payload.getvalue(), "image/png")}
+		)
+		assert response.is_success, response.text
+		scene = response.json()
+		assert scene["counts"] == {"apple": 1, "banana": 1, "pear": 1, "orange": 1}
+		expected = [
+			{
+				"class_id": external_id,
+				"class_name": name,
+				"confidence": rows[index][4],
+				"bbox_xyxy": rows[index][:4],
+			}
+			for index, external_id, name in [
+				(0, 2, "banana"),
+				(2, 1, "apple"),
+				(4, 4, "orange"),
+				(5, 3, "pear"),
+			]
+		]
+		assert scene["detections"] == expected
+		saved = client.post("/api/scenes", json={"analysis_id": scene["id"]}).json()
+		assert saved["detections"] == expected
+		exported = client.get("/api/export").json()["records"][0]
+		assert exported["detections"] == expected
+		assert exported["detector"]["class_mapping"]["0"] == {"class_id": 2, "class_name": "banana"}
+	assert "classes" not in calls[0]
+	assert calls[0]["conf"] == 0.65
+	assert calls[0]["iou"] == 0.7
+	assert calls[0]["max_det"] == 300
+
+
+@pytest.mark.parametrize("only_extra", [False, True])
+def test_ten_class_model_counts_all_targets_or_returns_empty_for_only_extras(
+	tmp_path, monkeypatch, only_extra
+):
+	names = [
+		"apple",
+		"banana",
+		"pear",
+		"orange",
+		"grape",
+		"lemon",
+		"peach",
+		"strawberry",
+		"tomato",
+		"watermelon",
+	]
+	rows = [
+		[1.0, 1.0, 20.0, 25.0, 0.9, index]
+		for index in range(10)
+		for _ in range(12 if index < 4 else 1)
+		if not only_extra or index >= 4
+	]
+	model = SimpleNamespace(
+		names=names,
+		predict=lambda image, **kwargs: [
+			SimpleNamespace(boxes=SimpleNamespace(data=ModelRows(rows)))
+		],
+	)
+	monkeypatch.setattr(ml_detector, "load_model", lambda path: model)
+	checkpoint = tmp_path / "ten-classes.pt"
+	checkpoint.write_bytes(b"checkpoint stand-in")
+	payload = io.BytesIO()
+	Image.new("RGB", (80, 40), "green").save(payload, "PNG")
+	with TestClient(
+		create_app(Settings(data_dir=tmp_path / "storage", weights_path=checkpoint))
+	) as client:
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", payload.getvalue(), "image/png")}
+		)
+		assert response.is_success, response.text
+		scene = response.json()
+		assert scene["total_objects"] == (0 if only_extra else 48)
+		assert scene["counts"] == dict.fromkeys(
+			("apple", "banana", "pear", "orange"), 0 if only_extra else 12
+		)
 
 
 def test_default_model_settings_match_committed_v2_release(monkeypatch: pytest.MonkeyPatch):
@@ -196,7 +314,7 @@ def test_invalid_confidence_environment_is_rejected(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize(
-	"case", ["valid", "corrupt-weights", "corrupt-frozen", "wrong-threshold", "wrong-detector"]
+	"case", ["valid", "corrupt-weights", "corrupt-frozen", "wrong-threshold", "wrong-image-size"]
 )
 def test_pinned_release_is_verified_before_loading_the_model(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
@@ -210,13 +328,10 @@ def test_pinned_release_is_verified_before_loading_the_model(
 		json.dumps(
 			{
 				"threshold": 0.65,
-				"detector_sha256": (
-					"0" * 64
-					if case == "wrong-detector"
-					else hashlib.sha256(
-						Path(ml_detector.__file__).read_text(encoding="utf-8").encode()
-					).hexdigest()
-				),
+				"weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
+				"image_size": 320 if case == "wrong-image-size" else 640,
+				"nms_iou": 0.7,
+				"max_det": 300,
 			}
 		),
 		encoding="utf-8",

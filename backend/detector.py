@@ -1,14 +1,13 @@
-"""Подключение локального детектора ML v2."""
+"""Подключение локальной модели через адаптер четырех фруктов."""
 
 import hashlib
 import json
 import logging
 import os
-from pathlib import Path
 from threading import Lock
 
 from ml import detector as detector_module
-from ml.detector import Detector
+from ml.target_detector import Detector
 from ml.release import PIN, verify
 
 from .config import MODEL_RELEASE_DIR, Settings
@@ -26,13 +25,16 @@ def verify_pinned_model(settings):
 		verify(MODEL_RELEASE_DIR / name, pin["sha256"][name])
 
 	frozen = json.loads((MODEL_RELEASE_DIR / "frozen.json").read_text(encoding="utf-8"))
-	detector_digest = hashlib.sha256(
-		Path(detector_module.__file__).read_text(encoding="utf-8").encode()
-	).hexdigest()
-	if detector_digest != frozen["detector_sha256"]:
-		raise ValueError("ML detector source does not match the pinned release")
-	if settings.confidence_threshold != frozen["threshold"]:
-		raise ValueError(f"ML v2 requires confidence_threshold={frozen['threshold']}")
+	actual = {
+		"weights_sha256": pin["sha256"]["best.pt"],
+		"threshold": settings.confidence_threshold,
+		"image_size": detector_module.IMAGE_SIZE,
+		"nms_iou": detector_module.NMS_IOU,
+		"max_det": detector_module.MAX_DETECTIONS,
+	}
+	for name, value in actual.items():
+		if frozen.get(name) != value:
+			raise ValueError(f"Model release requires {name}={frozen.get(name)}, got {value}")
 
 
 class DetectorRunner:
@@ -55,7 +57,7 @@ class DetectorRunner:
 
 		if not self.settings.weights_path.is_file():
 			self.message = (
-				"Веса ML v2 не найдены. Загрузите комплект модели и перезапустите приложение."
+				"Веса модели не найдены. Загрузите комплект модели и перезапустите приложение."
 			)
 			return
 
@@ -73,6 +75,7 @@ class DetectorRunner:
 			self.metadata.update(
 				weights_name=self.settings.weights_path.name, weights_sha256=digest
 			)
+			self.metadata.update(self.instance.metadata())
 			self.message = "Локальная модель готова к работе."
 		except Exception:
 			self.instance = None
