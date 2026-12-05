@@ -19,7 +19,7 @@ def main():
 	)
 	parser.add_argument("--device", help="Device without --frozen (default: cpu)")
 	parser.add_argument(
-		"--confidence", type=float, help="Threshold without --frozen (default: 0.65)"
+		"--confidence", type=float, help="Threshold without --frozen (default: 0.45)"
 	)
 	parser.add_argument("--out", type=Path, required=True)
 	args = parser.parse_args()
@@ -36,7 +36,7 @@ def main():
 		detector = TargetDetector(
 			args.weights,
 			args.device or "cpu",
-			args.confidence if args.confidence is not None else 0.65,
+			args.confidence if args.confidence is not None else 0.45,
 		)
 		frozen = {
 			"weights_sha256": digest(args.weights),

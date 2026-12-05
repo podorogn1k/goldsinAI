@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_RELEASE_DIR = PROJECT_ROOT / ".model-artifacts" / "ml-yolo11s-roboflow-v2-test-01"
+MODEL_RELEASE_DIR = PROJECT_ROOT / ".model-artifacts" / "ml-houdas-v1-test"
 
 
 @dataclass(frozen=True)
@@ -12,7 +12,7 @@ class Settings:
 	data_dir: Path = PROJECT_ROOT / "var"
 	weights_path: Path = MODEL_RELEASE_DIR / "best.pt"
 	device: str = "cpu"
-	confidence_threshold: float = 0.65
+	confidence_threshold: float = 0.45
 	max_upload_bytes: int = 20 * 1024 * 1024
 	max_image_pixels: int = 40_000_000
 
@@ -33,7 +33,7 @@ class Settings:
 			data_dir=Path(os.environ.get("GOLDSIN_DATA_DIR", PROJECT_ROOT / "var")),
 			weights_path=Path(os.environ.get("GOLDSIN_WEIGHTS", MODEL_RELEASE_DIR / "best.pt")),
 			device=os.environ.get("GOLDSIN_DEVICE", "cpu"),
-			confidence_threshold=float(os.environ.get("GOLDSIN_CONFIDENCE", "0.65")),
+			confidence_threshold=float(os.environ.get("GOLDSIN_CONFIDENCE", "0.45")),
 			max_upload_bytes=int(os.environ.get("GOLDSIN_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024))),
 			max_image_pixels=int(os.environ.get("GOLDSIN_MAX_IMAGE_PIXELS", "40000000")),
 		)
