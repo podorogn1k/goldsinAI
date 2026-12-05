@@ -9,9 +9,17 @@
 
 В [релизе ml-houdas-v1-test](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-test)
 приложены `best.pt`, `frozen.json`, `comparison.json` и `test.json`.
-Используйте код тега этого релиза. Укажите путь к `best.pt` в
-`GOLDSIN_WEIGHTS`, значение `threshold` из `frozen.json` в
-`GOLDSIN_CONFIDENCE` и устройство в `GOLDSIN_DEVICE`.
+Из корня этой ветки загрузите файлы командой ниже. Она проверит SHA-256
+и сохранит комплект в `.model-artifacts/ml-houdas-v1-test/`.
+
+```powershell
+python -m ml.release
+$modelDir = Resolve-Path .model-artifacts/ml-houdas-v1-test
+$env:GOLDSIN_WEIGHTS = Join-Path $modelDir best.pt
+$env:GOLDSIN_CONFIDENCE = (Get-Content (Join-Path $modelDir frozen.json) -Raw | ConvertFrom-Json).threshold.ToString([Globalization.CultureInfo]::InvariantCulture)
+$env:GOLDSIN_DEVICE = "cpu"
+```
+
 YOLO11s выбрана на validation Houdas при пороге 0,45. Её проверили на
 отложенной части того же источника. Приложение выдаёт четыре класса из
 контракта. Метрики в сравнении и тесте рассчитаны по этим четырём классам.
