@@ -5,15 +5,16 @@
 Для приложения используйте дообученные четырёхклассовые `best.pt` и порог из
 итогового `frozen.json`. [Контракт детектора](../detection-contract.md).
 
-## Предварительный релиз Houdas Fruit v1 на четырёх классах
+## YOLO11n на четырёх классах Houdas Fruit v1
 
-Из опубликованного [релиза](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-four-class-yolo11s-preview) команда из корня ветки скачивает `best.pt`,
-`frozen.json` и `validation-summary.json`, проверяет SHA‑256 и сохраняет
-комплект в `.model-artifacts/ml-houdas-v1-four-class-yolo11s-preview/`.
+Команда из корня ветки скачивает веса, настройки и отчёты из
+[релиза ml-houdas-v1-four-class-yolo11n](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-four-class-yolo11n).
+Файлы проходят проверку SHA‑256 и сохраняются в
+`.model-artifacts/ml-houdas-v1-four-class-yolo11n/`.
 
 ```powershell
 python -m ml.release
-$modelDir = Resolve-Path .model-artifacts/ml-houdas-v1-four-class-yolo11s-preview
+$modelDir = Resolve-Path .model-artifacts/ml-houdas-v1-four-class-yolo11n
 $env:GOLDSIN_WEIGHTS = Join-Path $modelDir best.pt
 $env:GOLDSIN_CONFIDENCE = (Get-Content (Join-Path $modelDir frozen.json) -Raw | ConvertFrom-Json).threshold.ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:GOLDSIN_DEVICE = "cpu"
@@ -35,8 +36,12 @@ python -m ml.houdas_four --source <каталог_проверенного_Houda
 
 Начальные веса взяты из официального релиза Ultralytics v8.3.0. Для
 эксперимента использованы seed 42, 50 эпох, batch 4 и размер входа 640.
-Отчёт предварительного релиза содержит метрики публичного validation и
-проверку веб-детектора. Test зарезервирован для сравнения обеих моделей.
+YOLO11n выбрана по Macro F1 на публичном validation (0,802087 против 0,801968
+у YOLO11s). Порог 0,25 зафиксирован до проверки на отложенном test.
+`comparison.json` содержит сравнение на validation. `test.json` содержит
+результат победителя на 531 отложенном кадре. `validation-summary.json`
+содержит поклассовые метрики и результаты проверки веб-детектора на CPU.
+`split-report.json` описывает происхождение данных и состав частей.
 Собственные train и validation для сдачи описаны в `AGENTS.md`.
 
 ## Окружение

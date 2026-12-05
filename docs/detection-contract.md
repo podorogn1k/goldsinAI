@@ -28,7 +28,7 @@
 результат успешный с `detections: []`.
 
 По умолчанию подключен новый четырехклассовый релиз
-`ml-houdas-v1-four-class-yolo11s-preview` с порогом 0.25 из его `frozen.json`.
+`ml-houdas-v1-four-class-yolo11n` с порогом 0.25 из его `frozen.json`.
 Прежние релизы `ml-houdas-v1-test` (0.45) и
 `ml-yolo11s-roboflow-v2-test-01` (0.65) проверены отдельно и не выбираются
 по умолчанию.

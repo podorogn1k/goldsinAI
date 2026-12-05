@@ -5,7 +5,7 @@
 ## Первый запуск на другом компьютере
 
 1. Установите **Python 3.12, 64-bit**. На [официальной странице Python 3.12.10](https://www.python.org/downloads/release/python-31210/) есть Windows installer (64-bit). При установке включите Python Launcher и добавление Python в PATH. Подходит установленный Python 3.12.x; на компьютере разработчика проверен 3.12.14.
-2. Получите ветку **`feat/web-app`**: на [странице репозитория](https://github.com/podorogn1k/goldsinAI/tree/feat/web-app) выберите **Code → Download ZIP** и распакуйте архив целиком. Файл внутри ZIP запускать не нужно. Если используете Git, команда приведена ниже.
+2. Скачайте **`goldsinAI-windows-yolo11n.zip`** из [релиза приложения](https://github.com/podorogn1k/goldsinAI/releases/tag/web-yolo11n-2026-12-05) и распакуйте архив целиком. Он содержит код и закреплённый комплект весов. Файл внутри ZIP запускать не нужно. Альтернатива — Source code (zip) из того же релиза: тогда веса получит скрипт. Если используете Git, команда приведена ниже.
 3. Откройте распакованную папку, где находятся `README.md`, `backend` и `start.cmd`.
 4. Дважды щёлкните **`start.cmd`**. При первом запуске нужен интернет: установка PyTorch и остальных пакетов может занять несколько минут. Окно покажет ход установки.
 5. Когда появится `Uvicorn running on http://127.0.0.1:8000`, откройте **[http://127.0.0.1:8000](http://127.0.0.1:8000)** в браузере.
@@ -13,7 +13,7 @@
 Вариант получения через Git:
 
 ```powershell
-git clone --branch feat/web-app --single-branch https://github.com/podorogn1k/goldsinAI.git
+git clone --branch master --single-branch https://github.com/podorogn1k/goldsinAI.git
 cd goldsinAI
 .\start.cmd
 ```
@@ -36,7 +36,7 @@ cd goldsinAI
 - Берёт путь к весам из этого комплекта, порог — из его `frozen.json`; использует CPU. Старые `GOLDSIN_WEIGHTS`, `GOLDSIN_CONFIDENCE` и `GOLDSIN_DEVICE` в терминале заменяются для этого запуска.
 - Проверяет импорт библиотек и настройки комплекта, затем запускает FastAPI на `127.0.0.1`.
 
-Текущий комплект — `ml-houdas-v1-four-class-yolo11s-preview`, порог **0.25**. Название `.venv-ml-v1` относится к папке Python-окружения. Скрипт запускает готовые веса; обучение выполняется отдельной командой по ML-инструкции.
+Текущий комплект — `ml-houdas-v1-four-class-yolo11n`, порог **0.25**. Название `.venv-ml-v1` относится к папке Python-окружения. Скрипт запускает готовые веса; обучение выполняется отдельной командой по ML-инструкции.
 
 ## Дополнительные команды
 

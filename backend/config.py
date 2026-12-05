@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_RELEASE_DIR = PROJECT_ROOT / ".model-artifacts" / "ml-houdas-v1-four-class-yolo11s-preview"
+MODEL_RELEASE_DIR = PROJECT_ROOT / ".model-artifacts" / "ml-houdas-v1-four-class-yolo11n"
 
 
 @dataclass(frozen=True)

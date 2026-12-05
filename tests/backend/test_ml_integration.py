@@ -278,7 +278,7 @@ def test_default_model_settings_match_new_four_class_release(monkeypatch: pytest
 		(PROJECT_ROOT / "configs" / "ml" / "release.json").read_text(encoding="utf-8")
 	)
 	settings = Settings.from_env()
-	assert release["tag"] == "ml-houdas-v1-four-class-yolo11s-preview"
+	assert release["tag"] == "ml-houdas-v1-four-class-yolo11n"
 	assert (
 		settings.weights_path
 		== (PROJECT_ROOT / ".model-artifacts" / release["tag"] / "best.pt").resolve()
