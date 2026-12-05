@@ -46,6 +46,8 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / ".model-artifacts",
                         help="Parent directory for the release-tagged folder")
     args = parser.parse_args()
+    if not PIN.is_file():
+        parser.exit(1, "The model release has not been pinned on this branch yet.\n")
     pin = json.loads(PIN.read_text(encoding="utf-8"))
     try:
         result = download(pin, args.out.resolve())

@@ -219,7 +219,7 @@ def test_extra_classes_are_hidden_and_target_ids_are_mapped_by_name(tmp_path, mo
 		assert exported["detections"] == expected
 		assert exported["detector"]["class_mapping"]["0"] == {"class_id": 2, "class_name": "banana"}
 	assert "classes" not in calls[0]
-	assert calls[0]["conf"] == settings.confidence_threshold == 0.45
+	assert calls[0]["conf"] == settings.confidence_threshold == 0.25
 	assert calls[0]["iou"] == 0.7
 	assert calls[0]["max_det"] == 300
 
@@ -271,19 +271,19 @@ def test_ten_class_model_counts_all_targets_or_returns_empty_for_only_extras(
 		)
 
 
-def test_default_model_settings_match_restored_v1_release(monkeypatch: pytest.MonkeyPatch):
+def test_default_model_settings_match_new_four_class_release(monkeypatch: pytest.MonkeyPatch):
 	for name in ("GOLDSIN_WEIGHTS", "GOLDSIN_CONFIDENCE"):
 		monkeypatch.delenv(name, raising=False)
 	release = json.loads(
 		(PROJECT_ROOT / "configs" / "ml" / "release.json").read_text(encoding="utf-8")
 	)
 	settings = Settings.from_env()
-	assert release["tag"] == "ml-houdas-v1-test"
+	assert release["tag"] == "ml-houdas-v1-four-class-yolo11s-preview"
 	assert (
 		settings.weights_path
 		== (PROJECT_ROOT / ".model-artifacts" / release["tag"] / "best.pt").resolve()
 	)
-	assert settings.confidence_threshold == 0.45
+	assert settings.confidence_threshold == 0.25
 
 
 @pytest.mark.parametrize("threshold", [0.0, -0.01, 1.01, float("nan"), float("inf"), -float("inf")])

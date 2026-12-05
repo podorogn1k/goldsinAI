@@ -5,21 +5,39 @@
 Для приложения используйте дообученные четырёхклассовые `best.pt` и порог из
 итогового `frozen.json`. [Контракт детектора](../detection-contract.md).
 
-## Готовые веса для веб-приложения
+## Предварительный релиз Houdas Fruit v1 на четырёх классах
 
-В этой веб-ветке по запросу команды возвращен предыдущий комплект
-[ml-houdas-v1-test](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-test).
-Команда загружает файлы, закрепленные в `configs/ml/release.json`.
-Команда проверит SHA-256 каждого файла и сохранит комплект в
-`.model-artifacts/ml-houdas-v1-test/`.
+Из опубликованного [релиза](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-four-class-yolo11s-preview) команда из корня ветки скачивает `best.pt`,
+`frozen.json` и `validation-summary.json`, проверяет SHA‑256 и сохраняет
+комплект в `.model-artifacts/ml-houdas-v1-four-class-yolo11s-preview/`.
 
 ```powershell
 python -m ml.release
-$modelDir = Resolve-Path .model-artifacts/ml-houdas-v1-test
+$modelDir = Resolve-Path .model-artifacts/ml-houdas-v1-four-class-yolo11s-preview
 $env:GOLDSIN_WEIGHTS = Join-Path $modelDir best.pt
 $env:GOLDSIN_CONFIDENCE = (Get-Content (Join-Path $modelDir frozen.json) -Raw | ConvertFrom-Json).threshold.ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:GOLDSIN_DEVICE = "cpu"
 ```
+
+Чекпойнт содержит ровно `apple`, `banana`, `pear` и `orange` в этом
+порядке. Он совместим с четырёхклассовым веб-детектором. Настройки задаются
+до запуска или перезапуска веб-приложения. Порог берётся из файла релиза.
+
+Данные взяты из [Houdas Fruit v1](https://universe.roboflow.com/houdas-workspace-mbdsg/fruit-cokfu/dataset/1).
+Эксперимент использует ранее проверенное разбиение Houdas
+**2 564 / 531 / 531** для train, validation и test. Разметка сведена к четырём
+классам по именам. Кадры с разметкой только вне этих классов служат фоном.
+Серии, идентификаторы источника и отложенные кадры сохраняются при конвертации.
+
+```powershell
+python -m ml.houdas_four --source <каталог_проверенного_Houdas> --source-config <исходный_dataset.yaml> --out <новый_каталог_данных>
+```
+
+Начальные веса взяты из официального релиза Ultralytics v8.3.0. Для
+эксперимента использованы seed 42, 50 эпох, batch 4 и размер входа 640.
+Отчёт предварительного релиза содержит метрики публичного validation и
+проверку веб-детектора. Test зарезервирован для сравнения обеих моделей.
+Собственные train и validation для сдачи описаны в `AGENTS.md`.
 
 ## Окружение
 
