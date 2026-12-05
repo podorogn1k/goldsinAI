@@ -2,8 +2,19 @@
 
 Начальные веса — Ultralytics YOLO11n и YOLO11s detect, `yolo11n.pt` и `yolo11s.pt` из релиза
 [v8.3.0](https://github.com/ultralytics/assets/releases/tag/v8.3.0).
-Для приложения используйте дообученные четырёхклассовые `best.pt` и порог из
+Для приложения используйте совместимые дообученные `best.pt` и порог из
 итогового `frozen.json`. [Контракт детектора](../detection-contract.md).
+
+## Предварительный релиз Houdas Fruit v1
+
+В [релизе ml-houdas-v1-test](https://github.com/podorogn1k/goldsinAI/releases/tag/ml-houdas-v1-test)
+приложены `best.pt`, `frozen.json`, `comparison.json` и `test.json`.
+Используйте код тега этого релиза. Укажите путь к `best.pt` в
+`GOLDSIN_WEIGHTS`, значение `threshold` из `frozen.json` в
+`GOLDSIN_CONFIDENCE` и устройство в `GOLDSIN_DEVICE`.
+YOLO11s выбрана на validation Houdas при пороге 0,45. Её проверили на
+отложенной части того же источника. Приложение выдаёт четыре класса из
+контракта. Метрики в сравнении и тесте рассчитаны по этим четырём классам.
 
 ## Окружение
 

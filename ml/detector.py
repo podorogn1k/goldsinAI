@@ -6,6 +6,9 @@ from PIL import Image, ImageOps
 
 CLASSES = {0: (1, "apple"), 1: (2, "banana"), 2: (3, "pear"), 3: (4, "orange")}
 NAMES = {index: name for index, (_, name) in CLASSES.items()}
+HOUDAS_NAMES = {
+    **NAMES, 4: "grape", 5: "lemon", 6: "peach", 7: "strawberry", 8: "tomato", 9: "watermelon",
+}
 IMAGE_SIZE = 640
 NMS_IOU = 0.7
 MAX_DETECTIONS = 300
@@ -36,8 +39,9 @@ class Detector:
         self.device = device
         self.confidence_threshold = confidence_threshold
         self.model = load_model(weights_path)
-        if self.model.names != NAMES:
-            raise ValueError(f"Expected checkpoint class mapping {NAMES}, got {self.model.names}")
+        if self.model.names not in (NAMES, HOUDAS_NAMES):
+            raise ValueError(f"Unexpected checkpoint class mapping: {self.model.names}")
+        self.class_filter = {"classes": list(CLASSES)} if self.model.names == HOUDAS_NAMES else {}
 
     def predict(self, image):
         if not isinstance(image, Image.Image) or image.mode != "RGB":
@@ -48,6 +52,7 @@ class Detector:
             image, device=self.device, conf=self.confidence_threshold,
             imgsz=IMAGE_SIZE, iou=NMS_IOU, max_det=MAX_DETECTIONS,
             agnostic_nms=False, augment=False, verbose=False,
+            **self.class_filter,
         )
         detections = []
         for x1, y1, x2, y2, score, model_id in result.boxes.data.cpu().tolist():
