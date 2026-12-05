@@ -876,3 +876,31 @@ def test_slow_analysis_does_not_block_health_or_history(settings: Settings):
 				finish.set()
 
 			assert analysis.result(timeout=5)["total_objects"] == 0
+
+
+def test_browser_revalidates_frontend_after_update(settings, tmp_path, monkeypatch):
+	web = tmp_path / "web"
+	web.mkdir()
+	(web / "index.html").write_text("<html>goldsinAI</html>", encoding="utf-8")
+	(web / "styles.css").write_text("body {}", encoding="utf-8")
+	script = web / "app.js"
+	script.write_text("const version = 1;", encoding="utf-8")
+	monkeypatch.setattr("backend.app.PROJECT_ROOT", tmp_path)
+
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		for path in ("/", "/index.html", "/styles.css?v=nutrition-v2", "/app.js?v=nutrition-v2"):
+			response = client.get(path)
+			assert response.status_code == 200
+			assert response.headers["cache-control"] == "no-cache"
+
+		etag = response.headers["etag"]
+		headers = {"If-None-Match": etag}
+		unchanged = client.get("/app.js?v=nutrition-v2", headers=headers)
+		assert unchanged.status_code == 304
+		assert unchanged.headers["cache-control"] == "no-cache"
+
+		script.write_text("const version = 'updated';", encoding="utf-8")
+		updated = client.get("/app.js?v=nutrition-v2", headers=headers)
+		assert updated.status_code == 200
+		assert updated.text == "const version = 'updated';"
+		assert updated.headers["etag"] != etag
