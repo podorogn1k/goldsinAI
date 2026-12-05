@@ -17,6 +17,7 @@ from PIL import Image
 
 from backend.app import create_app
 from backend.config import Settings
+from backend.storage import SceneStore
 
 
 class RecordingDetector:
@@ -381,25 +382,62 @@ def test_unknown_records_cannot_be_opened_saved_or_exported(client: TestClient):
 	assert_error(client.get("/api/export", params={"format": "json", "ids": unknown}), 404)
 
 
-def test_demo_is_opt_in_and_remains_marked_in_saved_results_and_exports(
+def test_legacy_demo_env_cannot_enable_a_fake_detector(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-	monkeypatch.delenv("GOLDSIN_DEMO", raising=False)
-	assert Settings.from_env().demo is False
 	monkeypatch.setenv("GOLDSIN_DEMO", "1")
-	assert Settings.from_env().demo is True
+	monkeypatch.setenv("GOLDSIN_WEIGHTS", str(tmp_path / "missing.pt"))
+	monkeypatch.setenv("GOLDSIN_DATA_DIR", str(tmp_path / "storage"))
+	settings = Settings.from_env()
+	assert not hasattr(settings, "demo")
 
-	settings = Settings(data_dir=tmp_path / "demo", weights_path=tmp_path / "missing.pt", demo=True)
 	with TestClient(create_app(settings)) as client:
 		health = client.get("/api/health").json()
-		assert health["detector"]["ready"] is True
-		assert health["detector"]["mode"] == "demo"
-		analysis = analyze(client)
-		assert analysis["mode"] == "demo"
-		scene = save(client, analysis)
-		assert scene["mode"] == "demo"
+		assert health["detector"]["ready"] is False
+		assert health["detector"]["mode"] == "local"
+		response = client.post(
+			"/api/analyze", files={"file": ("fruit.png", image_bytes(), "image/png")}
+		)
+		assert_error(response, 503)
+		assert client.get("/api/scenes").json()["total"] == 0
+
+
+@pytest.fixture
+def archived_demo_scene(settings: Settings):
+	store = SceneStore(settings.data_dir)
+	store.initialize()
+	scene_id = str(uuid4())
+	scene = {
+		"id": scene_id,
+		"filename": "archived-demo.png",
+		"created_at": "2026-12-04T12:00:00Z",
+		"saved_at": None,
+		"image": {"width": 80, "height": 40},
+		"image_url": f"/api/images/{scene_id}",
+		"detections": [],
+		"counts": {"apple": 0, "banana": 0, "pear": 0, "orange": 0},
+		"total_objects": 0,
+		"mode": "demo",
+		"detector": {"mode": "demo"},
+		"duration_ms": 1,
+		"saved": False,
+	}
+	(store.images / f"{scene_id}.png").write_bytes(image_bytes())
+	store.insert(scene)
+	return store.save(scene_id)
+
+
+def test_archived_demo_scenes_remain_marked_without_a_runtime_demo_detector(
+	settings: Settings, archived_demo_scene: dict
+):
+	scene = archived_demo_scene
+	with TestClient(create_app(settings)) as client:
+		health = client.get("/api/health").json()
+		assert health["detector"]["ready"] is False
+		assert health["detector"]["mode"] == "local"
 		assert client.get(f'/api/scenes/{scene["id"]}').json()["mode"] == "demo"
 		assert client.get("/api/scenes").json()["items"][0]["mode"] == "demo"
+		assert client.get(scene["image_url"]).status_code == 200
 		exported = client.get("/api/export", params={"format": "json"}).json()
 		assert exported["records"][0]["mode"] == "demo"
 		csv_response = client.get("/api/export", params={"format": "csv"})

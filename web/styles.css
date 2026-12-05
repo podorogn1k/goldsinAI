@@ -279,11 +279,6 @@ button:focus:not(:focus-visible) {
 	box-shadow: 0 0 0 4px #f8eeee;
 }
 
-.model-status[data-state="demo"] .status-dot {
-	background: #b18b25;
-	box-shadow: 0 0 0 4px #fbf5df;
-}
-
 .page-shell {
 	max-width: 1280px;
 	margin: auto;
@@ -734,9 +729,13 @@ h1 span {
 	color: #337750;
 }
 
-.state-tag[data-state="demo"] {
+.state-tag[data-state="archive-demo"] {
 	background: #fcf1d7;
 	color: #9b761f;
+	max-width: 10rem;
+	white-space: normal;
+	text-align: center;
+	line-height: 1.35;
 }
 
 .state-tag[data-state="busy"] {
@@ -1184,13 +1183,13 @@ h1 span {
 	color: #52725f;
 }
 
-.notice-demo {
+.notice-archive-demo {
 	background: #fff7e2;
 	border-color: #efdfac;
 	color: #8a651c;
 }
 
-.notice-demo + .notice-model {
+.notice-archive-demo + .notice-model {
 	margin-top: 12px;
 }
 
@@ -1419,7 +1418,7 @@ h1 span {
 	cursor: pointer;
 }
 
-.history-demo {
+.history-archive-badge {
 	position: absolute;
 	right: 12px;
 	top: 12px;
@@ -1430,7 +1429,15 @@ h1 span {
 	font-size: 0.75rem;
 	font-weight: 600;
 	padding: 4px 8px;
+	max-width: calc(100% - 64px);
 	pointer-events: none;
+}
+
+.history-archive-note {
+	margin-top: 12px;
+	color: #8c691f;
+	font-size: 0.875rem;
+	line-height: 1.5;
 }
 
 .history-card-body {

@@ -1,4 +1,4 @@
-# Web runtime, verified with Python 3.11.
+# Web runtime, verified with Python 3.11 and 3.12 (ML v1 integration).
 fastapi==0.165.1
 uvicorn==0.55.0
 pillow==13.0.0

@@ -1,0 +1,9 @@
+{
+  "tag": "ml-houdas-v1-test",
+  "sha256": {
+    "best.pt": "90e846370441efd635a17b761cbad2b5731d97022ce75aaf58c2f73010bb31bd",
+    "frozen.json": "f2716d765841edb49910b66ee753c8dd428a9ae5e4dee713e5b8ababb5e46b6e",
+    "comparison.json": "eb1e4cacf7f739abddd4845b026eb76eef602a5a021a4b2a9b63370b7d9572aa",
+    "test.json": "1ca23a2f80421e7dc199348ba8cc7694b550d958f7169ec954422416dac8a3b4"
+  }
+}

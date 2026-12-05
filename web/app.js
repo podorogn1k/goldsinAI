@@ -148,9 +148,10 @@
 		}, 5500);
 	}
 
-	function renderDemoNotice() {
-		const sceneDemo = state.view === "analysis" && state.scene?.mode === "demo";
-		$("demo-banner").hidden = state.health?.detector?.mode !== "demo" && !sceneDemo;
+	function renderArchiveNotice() {
+		const archivedDemo =
+			state.view === "analysis" && state.scene?.saved && state.scene.mode === "demo";
+		$("archive-demo-banner").hidden = !archivedDemo;
 	}
 
 	function setView(view) {
@@ -171,7 +172,7 @@
 		}
 
 		window.history.replaceState(null, "", `#${state.view}`);
-		renderDemoNotice();
+		renderArchiveNotice();
 		if (isAnalysis) requestAnimationFrame(renderBoxes);
 	}
 
@@ -223,14 +224,8 @@
 			const detector = health.detector || {};
 			const ready = Boolean(detector.ready);
 
-			$("model-status").dataset.state =
-				detector.mode === "demo" ? "demo" : ready ? "ready" : "unavailable";
-			$("model-status-label").textContent =
-				detector.mode === "demo"
-					? "Демонстрационный режим"
-					: ready
-						? "Модель готова"
-						: "Модель недоступна";
+			$("model-status").dataset.state = ready ? "ready" : "unavailable";
+			$("model-status-label").textContent = ready ? "Модель готова" : "Модель недоступна";
 
 			$("model-notice").hidden = ready;
 			$("model-notice-title").textContent = "Детектор пока не подключён";
@@ -252,7 +247,7 @@
 		} finally {
 			state.healthLoading = false;
 			$("refresh-health").disabled = false;
-			renderDemoNotice();
+			renderArchiveNotice();
 			syncControls();
 		}
 	}
@@ -289,7 +284,7 @@
 		$("objects-count").textContent = "0";
 		$("object-list-help").hidden = true;
 
-		renderDemoNotice();
+		renderArchiveNotice();
 		syncControls();
 	}
 
@@ -413,21 +408,27 @@
 			? `Обработка: ${duration >= 1000 ? `${(duration / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} с` : `${Math.round(duration)} мс`}`
 			: "Анализ завершён";
 
-		$("result-state").textContent =
-			scene.mode === "demo" ? "Демонстрация" : scene.saved ? "Сохранено" : "Готово";
-		$("result-state").dataset.state = scene.mode === "demo" ? "demo" : "complete";
+		const archivedDemo = scene.saved && scene.mode === "demo";
+		$("result-state").textContent = archivedDemo
+			? "Архивный деморезультат"
+			: scene.saved
+				? "Сохранено"
+				: "Готово";
+		$("result-state").dataset.state = archivedDemo ? "archive-demo" : "complete";
 		for (const key of Object.keys(FRUITS))
 			$(`count-${key}`).textContent = numberFormat.format(scene.counts?.[key] || 0);
 
-		$("result-hint").textContent = scene.saved
-			? "Результат сохранён. Его можно открыть в истории или скачать."
-			: count === 0
-				? "Целевых фруктов не найдено. Этот результат тоже можно сохранить."
-				: "Проверьте найденные объекты и сохраните результат в историю.";
+		$("result-hint").textContent = archivedDemo
+			? "Запись создана до подключения модели. Предсказания условные."
+			: scene.saved
+				? "Результат сохранён. Его можно открыть в истории или скачать."
+				: count === 0
+					? "Целевых фруктов не найдено. Этот результат тоже можно сохранить."
+					: "Проверьте найденные объекты и сохраните результат в историю.";
 
 		renderDetections();
 		renderBoxes();
-		renderDemoNotice();
+		renderArchiveNotice();
 		syncControls();
 	}
 
@@ -706,7 +707,16 @@
 
 		body.append(name, meta, counts);
 		card.append(label, photo, body);
-		if (scene.mode === "demo") card.append(element("span", "history-demo", "Демонстрация"));
+		if (scene.mode === "demo") {
+			card.append(element("span", "history-archive-badge", "Архивный деморезультат"));
+			body.append(
+				element(
+					"p",
+					"history-archive-note",
+					"Запись создана до подключения модели. Предсказания условные.",
+				),
+			);
+		}
 
 		return card;
 	}

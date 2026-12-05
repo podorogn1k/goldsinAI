@@ -1,40 +1,31 @@
-"""Подключение ML-модуля и явно включаемого демонстрационного детектора."""
+"""Подключение локального детектора ML v1."""
 
 import hashlib
-import importlib
+import json
 import logging
+import os
 from threading import Lock
 
-from .config import Settings
+from ml.detector import Detector
+from ml.release import PIN, verify
+
+from .config import MODEL_RELEASE_DIR, Settings
 from .errors import AppError
 
 logger = logging.getLogger(__name__)
 
 
-class DemoDetector:
-	"""Условные результаты для проверки интерфейса, без распознавания фотографии."""
+def verify_pinned_model(settings):
+	if settings.weights_path != MODEL_RELEASE_DIR / "best.pt":
+		return
 
-	def predict(self, image):
-		width, height = image.size
-		boxes = [
-			(0.08, 0.14, 0.38, 0.56),
-			(0.48, 0.10, 0.88, 0.40),
-			(0.18, 0.62, 0.42, 0.92),
-			(0.60, 0.50, 0.91, 0.90),
-		]
-		classes = ["apple", "banana", "pear", "orange"]
-		return {
-			"image": {"width": width, "height": height},
-			"detections": [
-				{
-					"class_id": i + 1,
-					"class_name": name,
-					"confidence": 0.9,
-					"bbox_xyxy": [x1 * width, y1 * height, x2 * width, y2 * height],
-				}
-				for i, (name, (x1, y1, x2, y2)) in enumerate(zip(classes, boxes))
-			],
-		}
+	pin = json.loads(PIN.read_text(encoding="utf-8"))
+	for name in ("best.pt", "frozen.json"):
+		verify(MODEL_RELEASE_DIR / name, pin["sha256"][name])
+
+	frozen = json.loads((MODEL_RELEASE_DIR / "frozen.json").read_text(encoding="utf-8"))
+	if settings.confidence_threshold != frozen["threshold"]:
+		raise ValueError(f"ML v1 requires confidence_threshold={frozen['threshold']}")
 
 
 class DetectorRunner:
@@ -43,7 +34,7 @@ class DetectorRunner:
 		self.instance = detector
 		self.lock = Lock()
 		self.message = "Модель еще не загружена."
-		self.mode = "demo" if settings.demo else "local"
+		self.mode = "local"
 		self.metadata = {
 			"mode": self.mode,
 			"device": settings.device,
@@ -55,18 +46,14 @@ class DetectorRunner:
 			self.message = "Детектор готов к работе."
 			return
 
-		if self.settings.demo:
-			self.instance = DemoDetector()
-			self.message = "Демонстрационный режим — результаты условные."
-			return
-
 		if not self.settings.weights_path.is_file():
-			self.message = "Модель пока не подключена. История доступна; анализ появится после подключения весов."
+			self.message = "Веса ML v1 не найдены. Загрузите комплект модели и перезапустите приложение."
 			return
 
 		try:
-			module = importlib.import_module("ml.detector")
-			self.instance = module.Detector(
+			verify_pinned_model(self.settings)
+			os.environ.setdefault("YOLO_CONFIG_DIR", str(self.settings.data_dir))
+			self.instance = Detector(
 				weights_path=str(self.settings.weights_path),
 				device=self.settings.device,
 				confidence_threshold=self.settings.confidence_threshold,
