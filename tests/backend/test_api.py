@@ -272,6 +272,169 @@ def test_calorie_snapshot_and_export_keep_original_reference(client: TestClient,
 		assert row["nutrition_complete"] == "True"
 
 
+@pytest.mark.parametrize(
+	("fruit", "kcal", "values"),
+	[
+		("apple", 52, [0.26, 0.17, 13.81, 2.4, 4.6, 3, 0.017, 0.026, 0.091, 0.041, 3, 0.18, 2.2]),
+		("banana", 89, [1.09, 0.33, 22.84, 2.6, 8.7, 3, 0.031, 0.073, 0.665, 0.367, 20, 0.1, 0.5]),
+		("pear", 57, [0.36, 0.14, 15.23, 3.1, 4.3, 1, 0.012, 0.026, 0.161, 0.029, 7, 0.12, 4.4]),
+		("orange", 47, [0.94, 0.12, 11.75, 2.4, 53.2, 11, 0.087, 0.04, 0.282, 0.06, 30, 0.18, 0]),
+	],
+)
+def test_extended_reference_matches_supplied_usda_table(client, fruit, kcal, values):
+	from backend.nutrition import calculate_nutrition
+
+	keys = (
+		"protein_g",
+		"fat_g",
+		"carbohydrate_g",
+		"fiber_g",
+		"vitamin_c_mg",
+		"vitamin_a_rae_ug",
+		"vitamin_b1_mg",
+		"vitamin_b2_mg",
+		"vitamin_b3_mg",
+		"vitamin_b6_mg",
+		"folate_ug",
+		"vitamin_e_mg",
+		"vitamin_k_ug",
+	)
+	expected = dict(zip(keys, values, strict=True))
+	reference = client.get("/api/nutrition").json()
+	assert reference["foods"][fruit]["nutrients_per_100g"] == expected
+	assert reference["nutrient_definitions"]["vitamin_a_rae_ug"]["unit"] == "мкг RAE"
+	assert reference["nutrient_definitions"]["vitamin_c_mg"]["unit"] == "мг"
+	assert reference["nutrient_definitions"]["folate_ug"]["unit"] == "мкг"
+	result = calculate_nutrition({fruit: 100}, {fruit: 4}, include_nutrients=True)
+	assert result["total_kcal"] == kcal
+	assert result["total_nutrients"] == expected
+	assert result["items"][fruit]["nutrients"] == expected
+	assert result["items"][fruit]["nutrients_per_100g"] == expected
+
+
+def test_nutrient_checkbox_can_update_saved_mass_without_detection(client, detector):
+	analysis = analyze(client)
+	scene = client.post(
+		"/api/scenes",
+		json={"analysis_id": analysis["id"], "masses_g": {"apple": 200, "banana": 150}},
+	).json()
+	assert "total_nutrients" not in scene["nutrition"]
+	response = client.post(
+		"/api/scenes", json={"analysis_id": scene["id"], "include_nutrients": True}
+	)
+	assert response.is_success, response.text
+	extended = response.json()
+	assert extended["nutrition"]["include_nutrients"] is True
+	assert extended["nutrition"]["total_kcal"] == 237.5
+	assert extended["nutrition"]["total_nutrients"] == {
+		"protein_g": 2.155,
+		"fat_g": 0.835,
+		"carbohydrate_g": 61.88,
+		"fiber_g": 8.7,
+		"vitamin_c_mg": 22.25,
+		"vitamin_a_rae_ug": 10.5,
+		"vitamin_b1_mg": 0.081,
+		"vitamin_b2_mg": 0.162,
+		"vitamin_b3_mg": 1.18,
+		"vitamin_b6_mg": 0.633,
+		"folate_ug": 36,
+		"vitamin_e_mg": 0.51,
+		"vitamin_k_ug": 5.15,
+	}
+	assert extended["saved_at"] == scene["saved_at"]
+	assert extended["detections"] == analysis["detections"]
+	assert len(detector.images) == 1
+	disabled = client.post(
+		"/api/scenes", json={"analysis_id": scene["id"], "include_nutrients": False}
+	).json()
+	assert "total_nutrients" not in disabled["nutrition"]
+	assert disabled["nutrition"]["items"]["apple"]["mass_g"] == 200
+	assert disabled["nutrition"]["total_kcal"] == 237.5
+	assert len(detector.images) == 1
+
+
+def test_nutrients_distinguish_missing_zero_and_cleared_mass(client):
+	analysis = analyze(client)
+	partial = client.post(
+		"/api/scenes",
+		json={"analysis_id": analysis["id"], "masses_g": {"apple": 0}, "include_nutrients": True},
+	).json()["nutrition"]
+	assert partial["complete"] is False and partial["missing_classes"] == ["banana"]
+	assert "banana" not in partial["items"]
+	assert all(value == 0 for value in partial["total_nutrients"].values())
+	zero = client.post(
+		"/api/scenes", json={"analysis_id": analysis["id"], "masses_g": {"apple": 0, "banana": 0}}
+	).json()["nutrition"]
+	assert zero["complete"] is True
+	assert zero["include_nutrients"] is True
+	assert zero["items"]["banana"]["nutrients"]["vitamin_c_mg"] == 0
+	cleared = client.post(
+		"/api/scenes",
+		json={"analysis_id": analysis["id"], "masses_g": {}, "include_nutrients": True},
+	).json()
+	assert cleared["nutrition"] is None
+	bad = client.post(
+		"/api/scenes",
+		json={"analysis_id": analysis["id"], "masses_g": {"orange": 0}, "include_nutrients": True},
+	)
+	assert bad.status_code == 422
+	assert client.get(f'/api/scenes/{analysis["id"]}').json()["nutrition"] is None
+
+
+def test_extended_snapshot_survives_reference_change_restart_and_exports(settings, monkeypatch):
+	from backend.nutrition import NUTRIENTS_PER_100G, NUTRIENT_DEFINITIONS
+
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		analysis = analyze(client)
+		scene = client.post(
+			"/api/scenes",
+			json={
+				"analysis_id": analysis["id"],
+				"masses_g": {"apple": 200, "banana": 150},
+				"include_nutrients": True,
+			},
+		).json()
+		monkeypatch.setitem(
+			NUTRIENTS_PER_100G, "apple", {**NUTRIENTS_PER_100G["apple"], "vitamin_c_mg": 999}
+		)
+		monkeypatch.setitem(
+			NUTRIENT_DEFINITIONS,
+			"vitamin_c_mg",
+			{"label": "Changed", "unit": "g", "group": "vitamins"},
+		)
+		assert (
+			client.post(
+				"/api/scenes", json={"analysis_id": scene["id"], "include_nutrients": True}
+			).json()["nutrition"]
+			== scene["nutrition"]
+		)
+	with TestClient(create_app(settings, detector=RecordingDetector())) as client:
+		assert client.get(f'/api/scenes/{scene["id"]}').json()["nutrition"] == scene["nutrition"]
+		exported = client.get("/api/export", params={"format": "json", "ids": scene["id"]}).json()[
+			"records"
+		][0]
+		assert exported["nutrition"] == scene["nutrition"]
+		assert exported["nutrition"]["items"]["apple"]["nutrients_per_100g"]["vitamin_c_mg"] == 4.6
+		assert exported["nutrition"]["nutrient_definitions"]["vitamin_c_mg"]["unit"] == "мг"
+		csv_response = client.get("/api/export", params={"format": "csv", "ids": scene["id"]})
+		rows = list(csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig"))))
+		for row in rows:
+			assert row["nutrition_extended"] == "True"
+			for key, value in scene["nutrition"]["total_nutrients"].items():
+				assert float(row[f"total_{key}"]) == value
+			assert float(row["total_kcal"]) == 237.5
+
+
+@pytest.mark.parametrize("value", [1, 0, "true", [], {}])
+def test_nutrient_switch_requires_a_boolean(client, value):
+	analysis = analyze(client)
+	response = client.post(
+		"/api/scenes", json={"analysis_id": analysis["id"], "include_nutrients": value}
+	)
+	assert response.status_code == 422
+	assert client.get("/api/scenes").json()["total"] == 0
+
+
 def test_old_scene_without_nutrition_remains_readable(client: TestClient, settings: Settings):
 	analysis = analyze(client)
 	legacy = dict(analysis)

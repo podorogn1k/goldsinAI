@@ -19,6 +19,7 @@
 		scene: null,
 		nutritionCatalog: null,
 		massInputs: {},
+		includeNutrients: false,
 		busy: null,
 		health: null,
 		healthLoading: false,
@@ -45,6 +46,7 @@
 
 	const numberFormat = new Intl.NumberFormat("ru-RU");
 	const calorieFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+	const nutrientFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
 	const dateFormat = new Intl.DateTimeFormat("ru-RU", {
 		day: "numeric",
 		month: "short",
@@ -189,6 +191,8 @@
 			busy || !state.scene || (state.scene.saved && !massChanged) || !massesValid;
 		for (const input of $("nutrition-rows").querySelectorAll("input"))
 			input.disabled = busy || !state.nutritionCatalog;
+		$("nutrients-toggle").disabled =
+			busy || !state.nutritionCatalog || !state.scene?.total_objects;
 		$("choose-another").disabled = busy;
 		$("file-input").disabled = busy;
 		$("drop-zone").setAttribute("aria-disabled", String(busy));
@@ -215,7 +219,7 @@
 		if (state.scene?.saved && state.scene.mode !== "demo" && !busy) {
 			$("result-state").textContent = massChanged ? "Есть изменения" : "Сохранено";
 			$("result-hint").textContent = massChanged
-				? "Сохраните новый вес, чтобы обновить расчет в истории и экспорте."
+				? "Сохраните изменения, чтобы обновить расчет в истории и экспорте."
 				: "Результат сохранён. Его можно открыть в истории или скачать.";
 		}
 		$("scene-export").hidden = !state.scene?.saved;
@@ -280,6 +284,7 @@
 	function clearResults() {
 		state.scene = null;
 		state.massInputs = {};
+		state.includeNutrients = false;
 		state.selectedDetection = null;
 
 		$("total-count").textContent = "—";
@@ -403,6 +408,11 @@
 		);
 		state.selectedDetection = null;
 		if (fromHistory) state.file = null;
+		state.includeNutrients = scene.nutrition
+			? Boolean(scene.nutrition.include_nutrients)
+			: fromHistory
+				? false
+				: state.includeNutrients;
 		releaseObjectUrl();
 		++state.imageVersion;
 
@@ -471,10 +481,15 @@
 	function nutritionDirty() {
 		if (!state.scene) return false;
 		const masses = enteredMasses();
-		return Object.keys(FRUITS).some(
+		const massChanged = Object.keys(FRUITS).some(
 			(key) =>
 				state.scene.counts[key] > 0 &&
 				masses[key] !== state.scene.nutrition?.items[key]?.mass_g,
+		);
+		return (
+			massChanged ||
+			(Object.keys(masses).length > 0 &&
+				state.includeNutrients !== Boolean(state.scene.nutrition?.include_nutrients))
 		);
 	}
 
@@ -554,7 +569,8 @@
 			const food = stored?.items[key] || state.nutritionCatalog?.foods[key];
 			if (!food || !$(`rate-${key}`)) continue;
 			$(`rate-${key}`).textContent = `${food.kcal_per_100g} ккал / 100 г`;
-			$(`rate-${key}`).href = food.source_url;
+			$(`rate-${key}`).href =
+				food.source_url || `https://fdc.nal.usda.gov/food-details/${food.fdc_id}/nutrients`;
 			if (!stored && masses[key] !== undefined && Number.isFinite(masses[key]) && valid) {
 				const tenths = Math.round(
 					(Math.round(masses[key] * 10) * food.kcal_per_100g) / 100,
@@ -575,7 +591,7 @@
 		);
 		$("nutrition-legacy").hidden = legacyItems.length === 0;
 		$("nutrition-legacy").textContent = stored
-			? `В старом расчете вручную учтено: ${legacyItems.map(([key, item]) => `${FRUITS[key].plural.toLowerCase()} — ${numberFormat.format(item.mass_g)} г (${calorieFormat.format(item.kcal)} ккал)`).join(", ")}. При изменении веса новый расчет учитывает только обнаруженные фрукты.`
+			? `В старом расчете вручную учтено: ${legacyItems.map(([key, item]) => `${FRUITS[key].plural.toLowerCase()} — ${numberFormat.format(item.mass_g)} г (${calorieFormat.format(item.kcal)} ккал)`).join(", ")}. При изменении расчета учитываются только обнаруженные фрукты.`
 			: "Новый расчет учитывает только обнаруженные фрукты. Прежний ручной ввод будет заменен при сохранении.";
 		$("nutrition-total").textContent =
 			hasMass && valid ? calorieFormat.format(stored?.total_kcal ?? totalTenths / 10) : "—";
@@ -592,6 +608,68 @@
 						: "Вес учтен для всех распознанных категорий. Значения справочные.";
 		if (valid && state.scene.saved && nutritionDirty())
 			$("nutrition-status").textContent += " Сохраните изменения перед экспортом.";
+		renderNutrients(stored, masses, valid, hasMass, missing.length > 0);
+	}
+
+	function renderNutrients(stored, masses, valid, hasMass, partial) {
+		$("nutrients-toggle").checked = state.includeNutrients;
+		$("nutrient-details").hidden = !state.includeNutrients;
+		if (!state.includeNutrients) return;
+		$("nutrient-summary-caption").textContent = !valid
+			? "Исправьте введенный вес, чтобы рассчитать показатели."
+			: !hasMass
+				? "Введите вес обнаруженных фруктов для расчета."
+				: partial
+					? "Учтено по указанному весу. Расчет неполный."
+					: "Итог для всей тарелки по указанному весу.";
+
+		const definitions =
+			stored?.nutrient_definitions || state.nutritionCatalog?.nutrient_definitions || {};
+		const totals = { ...stored?.total_nutrients };
+		if (!stored && valid && hasMass) {
+			for (const key of Object.keys(definitions)) {
+				let totalMillis = 0;
+				let known = true;
+				for (const [fruit, mass] of Object.entries(masses)) {
+					const coefficient =
+						state.nutritionCatalog?.foods[fruit]?.nutrients_per_100g?.[key];
+					if (coefficient === undefined) {
+						known = false;
+						break;
+					}
+					// Целые тысячные повторяют округление half-up сервера для каждой категории.
+					totalMillis += Math.round(
+						(Math.round(mass * 10) * Math.round(coefficient * 1000)) / 1000,
+					);
+				}
+				if (known) totals[key] = totalMillis / 1000;
+			}
+		}
+		$("nutrient-macros").replaceChildren();
+		$("nutrient-vitamins").replaceChildren();
+		for (const [key, definition] of Object.entries(definitions)) {
+			const value = valid && hasMass ? totals[key] : undefined;
+			const output = element(
+				"output",
+				"",
+				value === undefined ? "—" : `${nutrientFormat.format(value)} ${definition.unit}`,
+			);
+			output.id = `nutrient-${key}`;
+			output.setAttribute("aria-label", `${definition.label}: всего`);
+			if (definition.group === "macros") {
+				const card = element("div", "nutrient-card");
+				card.append(element("span", "", definition.label), output);
+				$("nutrient-macros").append(card);
+			} else {
+				const row = element("tr");
+				const label = element("th", "", definition.label);
+				label.scope = "row";
+				const amount = element("td");
+				amount.append(output);
+				row.append(label, amount);
+				$("nutrient-vitamins").append(row);
+			}
+		}
 	}
 
 	function renderDetections() {
@@ -780,7 +858,7 @@
 				body: JSON.stringify({
 					analysis_id: state.scene.id,
 					...(state.nutritionCatalog && state.scene.mode !== "demo"
-						? { masses_g: enteredMasses() }
+						? { masses_g: enteredMasses(), include_nutrients: state.includeNutrients }
 						: {}),
 				}),
 			});
@@ -1095,6 +1173,11 @@
 	$("analyze-button").addEventListener("click", () => void analyze());
 	$("save-button").addEventListener("click", () => void saveScene());
 	$("boxes-toggle").addEventListener("change", renderBoxes);
+	$("nutrients-toggle").addEventListener("change", () => {
+		state.includeNutrients = $("nutrients-toggle").checked;
+		renderNutritionSummary();
+		syncControls();
+	});
 
 	$("refresh-health").addEventListener("click", () => void loadHealth());
 	$("retry-nutrition").addEventListener("click", () => void loadNutrition());

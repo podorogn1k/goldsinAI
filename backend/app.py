@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from .config import PROJECT_ROOT, Settings
 from .detector import DetectorRunner
 from .errors import AppError
-from .nutrition import catalog
+from .nutrition import NUTRIENT_DEFINITIONS, catalog
 from .schemas import CLASSES, SaveScene
 from .service import AnalysisService
 from .storage import SceneStore, now_iso
@@ -71,6 +71,8 @@ def csv_export(records):
 		"nutrition_catalog",
 		"nutrition_complete",
 		"total_kcal",
+		"nutrition_extended",
+		*[f"total_{key}" for key in NUTRIENT_DEFINITIONS],
 		*[
 			f"{name}_{field}"
 			for name in CLASSES.values()
@@ -103,7 +105,11 @@ def csv_export(records):
 				nutrition_catalog=nutrition["catalog_version"],
 				nutrition_complete=nutrition["complete"],
 				total_kcal=nutrition["total_kcal"],
+				nutrition_extended=bool(nutrition.get("include_nutrients", False)),
 			)
+			for key, value in nutrition.get("total_nutrients", {}).items():
+				if key in NUTRIENT_DEFINITIONS:
+					base[f"total_{key}"] = value
 			for name, item in nutrition["items"].items():
 				for field in ("mass_g", "kcal_per_100g", "kcal", "fdc_id"):
 					base[f"{name}_{field}"] = item[field]
@@ -194,7 +200,7 @@ def create_app(settings: Settings | None = None, detector=None):
 
 	@app.post("/api/scenes")
 	def save_scene(payload: SaveScene):
-		return store.save(str(payload.analysis_id), payload.masses_g)
+		return store.save(str(payload.analysis_id), payload.masses_g, payload.include_nutrients)
 
 	@app.get("/api/nutrition")
 	def nutrition_catalog():

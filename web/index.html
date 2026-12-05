@@ -365,7 +365,7 @@
 							aria-labelledby="nutrition-title"
 							hidden
 						>
-							<h3 id="nutrition-title">Калорийность тарелки</h3>
+							<h3 id="nutrition-title">Пищевая ценность тарелки</h3>
 							<p class="nutrition-help" id="nutrition-help">
 								Укажите общий вес съедобной части каждой обнаруженной категории в
 								граммах. Для бананов и апельсинов — без кожуры.
@@ -383,6 +383,32 @@
 								<strong
 									><span id="nutrition-total">—</span> <small>ккал</small></strong
 								>
+							</div>
+							<label class="nutrients-toggle">
+								<input
+									id="nutrients-toggle"
+									type="checkbox"
+									aria-controls="nutrient-details"
+								/>
+								<span>Рассчитать БЖУ, клетчатку и витамины</span>
+							</label>
+							<div id="nutrient-details" class="nutrient-details" hidden>
+								<p id="nutrient-summary-caption" class="nutrition-help"></p>
+								<h4>БЖУ и клетчатка</h4>
+								<div id="nutrient-macros" class="nutrient-grid"></div>
+								<h4>Витамины</h4>
+								<table class="vitamin-table">
+									<caption class="visually-hidden">
+										Витамины в указанной массе фруктов
+									</caption>
+									<thead>
+										<tr>
+											<th scope="col">Показатель</th>
+											<th scope="col">Количество</th>
+										</tr>
+									</thead>
+									<tbody id="nutrient-vitamins"></tbody>
+								</table>
 							</div>
 							<p
 								id="nutrition-status"

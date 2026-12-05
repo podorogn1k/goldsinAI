@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from .nutrition import MAX_MASS_G
 
@@ -51,3 +51,4 @@ class SaveScene(BaseModel):
 	model_config = ConfigDict(extra="forbid")
 	analysis_id: UUID
 	masses_g: dict[FruitName, MassGrams] | None = None
+	include_nutrients: StrictBool | None = None
