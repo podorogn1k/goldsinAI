@@ -1,0 +1,8 @@
+{
+  "tag": "ml-houdas-v1-four-class-yolo11s-preview",
+  "sha256": {
+    "frozen.json": "4018c88463d9c897bf007cb4949212c819c45dec2d4ab6970f0e6b2288531294",
+    "validation-summary.json": "60dbd0e29cb5d0697dd102b72c3870f0914dd42405d9c6c8b544a25a55e21049",
+    "best.pt": "08dd5e22378652e63453084238499202fe43aa29132b5b63342df9287495d488"
+  }
+}
