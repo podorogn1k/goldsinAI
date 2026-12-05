@@ -24,6 +24,14 @@ def error_response(status, code, message):
 	return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
+class WebFiles(StaticFiles):
+	async def get_response(self, path, scope):
+		response = await super().get_response(path, scope)
+		# После обновления HTML браузер должен проверить и версию JS/CSS.
+		response.headers["Cache-Control"] = "no-cache"
+		return response
+
+
 class WebApplication(FastAPI):
 	async def __call__(self, scope, receive, send):
 		# Лимитер FastAPI может ответить до обработчиков исключений.
@@ -260,9 +268,13 @@ def create_app(settings: Settings | None = None, detector=None):
 
 	@app.get("/", include_in_schema=False)
 	def index():
-		return FileResponse(PROJECT_ROOT / "web" / "index.html", media_type="text/html")
+		return FileResponse(
+			PROJECT_ROOT / "web" / "index.html",
+			media_type="text/html",
+			headers={"Cache-Control": "no-cache"},
+		)
 
-	app.mount("/", StaticFiles(directory=PROJECT_ROOT / "web", check_dir=False), name="web")
+	app.mount("/", WebFiles(directory=PROJECT_ROOT / "web", check_dir=False), name="web")
 	return app
 
 
