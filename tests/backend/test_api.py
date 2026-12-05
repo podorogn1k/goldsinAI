@@ -175,12 +175,11 @@ def test_saved_calories_can_be_updated_or_cleared_without_rerunning_detection(
 ):
 	analysis = analyze(client)
 	scene = save(client, analysis)
-	# Можно указать массу пропущенного моделью апельсина; детекции остаются исходными.
 	updated = client.post(
 		"/api/scenes",
-		json={"analysis_id": scene["id"], "masses_g": {"apple": 200, "banana": 150, "orange": 100}},
+		json={"analysis_id": scene["id"], "masses_g": {"apple": 250, "banana": 150}},
 	).json()
-	assert updated["nutrition"]["total_kcal"] == 284.5
+	assert updated["nutrition"]["total_kcal"] == 263.5
 	assert updated["saved_at"] == scene["saved_at"]
 	assert updated["counts"] == scene["counts"]
 	assert updated["detections"] == scene["detections"]
@@ -191,19 +190,36 @@ def test_saved_calories_can_be_updated_or_cleared_without_rerunning_detection(
 	assert client.get("/api/scenes").json()["total"] == 1
 
 
-def test_zero_mass_and_rounding_are_explicit(client: TestClient):
+@pytest.mark.parametrize(
+	("masses", "expected"),
+	[
+		({"apple": 0, "banana": 0.5}, 0.4),
+		({"apple": 100000, "banana": 0}, 52000),
+	],
+)
+def test_zero_mass_and_rounding_are_explicit(client: TestClient, masses: dict, expected: float):
 	analysis = analyze(client)
 	scene = client.post(
 		"/api/scenes",
 		json={
 			"analysis_id": analysis["id"],
-			"masses_g": {"apple": 0, "banana": 0.5, "pear": 100000},
+			"masses_g": masses,
 		},
 	).json()
 	assert scene["nutrition"]["complete"] is True
-	assert scene["nutrition"]["items"]["apple"]["kcal"] == 0
-	assert scene["nutrition"]["items"]["banana"]["kcal"] == 0.4
-	assert scene["nutrition"]["total_kcal"] == 57000.4
+	assert scene["nutrition"]["total_kcal"] == expected
+
+
+@pytest.mark.parametrize("masses", [{"pear": 100}, {"orange": 0}, {"apple": 200, "pear": 100}])
+def test_undetected_category_mass_cannot_replace_saved_calories(client: TestClient, masses: dict):
+	analysis = analyze(client)
+	saved = client.post(
+		"/api/scenes", json={"analysis_id": analysis["id"], "masses_g": {"apple": 200}}
+	).json()
+	response = client.post("/api/scenes", json={"analysis_id": analysis["id"], "masses_g": masses})
+	assert_error(response, 422)
+	assert response.json()["error"]["code"] == "undetected_category"
+	assert client.get(f'/api/scenes/{saved["id"]}').json() == saved
 
 
 @pytest.mark.parametrize(
@@ -379,6 +395,12 @@ def test_empty_detection_is_a_valid_saved_scene_and_csv_row(settings: Settings):
 		assert scene["detections"] == []
 		assert scene["counts"] == {"apple": 0, "banana": 0, "pear": 0, "orange": 0}
 		assert scene["total_objects"] == 0
+		assert_error(
+			client.post(
+				"/api/scenes", json={"analysis_id": scene["id"], "masses_g": {"apple": 100}}
+			),
+			422,
+		)
 		response = client.get("/api/export", params={"format": "csv"})
 		rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
 		assert len(rows) == 1

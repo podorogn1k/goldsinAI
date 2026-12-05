@@ -2,6 +2,8 @@
 
 from decimal import Decimal, ROUND_HALF_UP
 
+from .errors import AppError
+
 CATALOG_VERSION = "usda-sr-legacy-2018-v1"
 SOURCE_NAME = "USDA FoodData Central / SR Legacy"
 SOURCE_URL = "https://fdc.nal.usda.gov/download-datasets/"
@@ -39,6 +41,10 @@ def catalog():
 def calculate_nutrition(masses_g, counts):
 	if not masses_g:
 		return None
+	if any(counts.get(name, 0) <= 0 for name in masses_g):
+		raise AppError(
+			422, "undetected_category", "Вес можно указать только для обнаруженных фруктов."
+		)
 
 	reference = catalog()
 	items = {}

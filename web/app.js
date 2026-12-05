@@ -463,7 +463,7 @@
 	function enteredMasses() {
 		return Object.fromEntries(
 			Object.entries(state.massInputs)
-				.filter(([, value]) => value.trim() !== "")
+				.filter(([key, value]) => state.scene?.counts[key] > 0 && value.trim() !== "")
 				.map(([key, value]) => [key, Number(value)]),
 		);
 	}
@@ -472,7 +472,9 @@
 		if (!state.scene) return false;
 		const masses = enteredMasses();
 		return Object.keys(FRUITS).some(
-			(key) => masses[key] !== state.scene.nutrition?.items[key]?.mass_g,
+			(key) =>
+				state.scene.counts[key] > 0 &&
+				masses[key] !== state.scene.nutrition?.items[key]?.mass_g,
 		);
 	}
 
@@ -501,7 +503,7 @@
 		$("nutrition-unavailable").hidden = Boolean(state.nutritionCatalog);
 		const foods = state.nutritionCatalog?.foods || state.scene.nutrition?.items || {};
 		for (const [key, fruit] of Object.entries(FRUITS)) {
-			if (!foods[key]) continue;
+			if (!foods[key] || state.scene.counts[key] <= 0) continue;
 			const row = element("div", "nutrition-row");
 			const info = element("div", "nutrition-food");
 			const label = element("label", "", fruit.plural);
@@ -567,18 +569,27 @@
 		const missing = Object.keys(FRUITS).filter(
 			(key) => state.scene.counts[key] > 0 && masses[key] === undefined,
 		);
-		const hasMass = Object.keys(masses).length > 0;
+		const hasMass = Object.keys(stored?.items || masses).length > 0;
+		const legacyItems = Object.entries(state.scene.nutrition?.items || {}).filter(
+			([key]) => !state.scene.counts[key],
+		);
+		$("nutrition-legacy").hidden = legacyItems.length === 0;
+		$("nutrition-legacy").textContent = stored
+			? `В старом расчете вручную учтено: ${legacyItems.map(([key, item]) => `${FRUITS[key].plural.toLowerCase()} — ${numberFormat.format(item.mass_g)} г (${calorieFormat.format(item.kcal)} ккал)`).join(", ")}. При изменении веса новый расчет учитывает только обнаруженные фрукты.`
+			: "Новый расчет учитывает только обнаруженные фрукты. Прежний ручной ввод будет заменен при сохранении.";
 		$("nutrition-total").textContent =
 			hasMass && valid ? calorieFormat.format(stored?.total_kcal ?? totalTenths / 10) : "—";
 		$("nutrition-total-label").textContent =
 			hasMass && missing.length ? "Учтено" : "Калорийность";
 		$("nutrition-status").textContent = !valid
 			? "Введите вес от 0 до 100 000 г с точностью до 0,1 г."
-			: !hasMass
-				? "Введите вес, чтобы рассчитать калории. Пустое поле означает, что вес не указан."
-				: missing.length
-					? `Расчет неполный. Не указан вес: ${missing.map((key) => FRUITS[key].plural.toLowerCase()).join(", ")}.`
-					: "Вес учтен для всех распознанных категорий. Значения справочные.";
+			: state.scene.total_objects === 0 && !stored
+				? "Фрукты не обнаружены. Ввод веса недоступен."
+				: !hasMass
+					? "Введите вес, чтобы рассчитать калории. Пустое поле означает, что вес не указан."
+					: missing.length
+						? `Расчет неполный. Не указан вес: ${missing.map((key) => FRUITS[key].plural.toLowerCase()).join(", ")}.`
+						: "Вес учтен для всех распознанных категорий. Значения справочные.";
 		if (valid && state.scene.saved && nutritionDirty())
 			$("nutrition-status").textContent += " Сохраните изменения перед экспортом.";
 	}
