@@ -14,6 +14,12 @@
 
 ## Быстрый запуск в текущем checkout
 
+На Windows дважды щёлкните **[`start.cmd`](start.cmd)** в папке проекта. Он подготовит окружение, зависимости и закреплённые веса, затем запустит сервер. Откройте [http://127.0.0.1:8000](http://127.0.0.1:8000); для остановки нажмите Ctrl+C в окне сервера. **[Полная инструкция для другого компьютера](docs/run-windows.md)** содержит установку Python, получение нужной ветки и решение типичных ошибок.
+
+Из PowerShell в корне проекта выполните `.\start.cmd`. Скрипт `start.ps1` поддерживает `-Port 8001`, `-Install` и `-PrepareOnly`.
+
+Ручной запуск без скрипта:
+
 Используется подготовленное окружение **`.venv-ml-v1` на Python 3.12**. Зависимости обеих моделей совпадают. Старое веб-окружение `.venv` на Python 3.11 для полной ML-версии не подходит.
 
 Откройте PowerShell в корне этого репозитория и запустите:
@@ -34,7 +40,7 @@ $env:GOLDSIN_DEVICE = "cpu"
 Из корня репозитория, для Windows и CPU:
 
 ```powershell
-python -m venv .venv-ml-v1
+py -3.12 -m venv .venv-ml-v1
 & ".\.venv-ml-v1\Scripts\python.exe" -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
 & ".\.venv-ml-v1\Scripts\python.exe" -m pip install -r requirements-web-dev.txt -r configs/ml/requirements.txt
 & ".\.venv-ml-v1\Scripts\python.exe" -m ml.release
@@ -44,7 +50,7 @@ python -m venv .venv-ml-v1
 
 `ml.release` скачивает только релиз, указанный в `configs/ml/release.json`, и проверяет SHA-256 каждого файла. Повторный запуск проверяет уже скачанный комплект без повторной загрузки. Интернет нужен при установке и получении модели; после этого инференс и интерфейс работают локально. Обучение и скачивание весов при запуске веб-сервера не выполняются.
 
-На macOS/Linux используйте `.venv-ml-v1/bin/python` вместо Windows-пути. GPU-сборку PyTorch устанавливайте по [ML-инструкции](docs/ml/runbook.md); CUDA на текущем компьютере в этой интеграции не требуется, используется CPU.
+На macOS/Linux используйте `python3.12 -m venv .venv-ml-v1` и `.venv-ml-v1/bin/python` вместо Windows-команд. GPU-сборку PyTorch устанавливайте по [ML-инструкции](docs/ml/runbook.md); CUDA на текущем компьютере в этой интеграции не требуется, используется CPU.
 
 ## Настройки
 
@@ -131,6 +137,7 @@ Node.js не требуется для запуска приложения: ин
 
 ## Структура и участники
 
+- `start.cmd`, `start.ps1` — подготовка и запуск на Windows; инструкция — `docs/run-windows.md`.
 - `backend/` — API, валидация, SQLite и подключение модели.
 - `web/` — интерфейс.
 - `ml/`, `configs/ml/`, `tests/ml/` — ML-пайплайн, конвертация Houdas в четыре класса, адаптер и закрепленный комплект новых весов.
