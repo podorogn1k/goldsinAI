@@ -931,6 +931,82 @@ h1 span {
 	margin: 9px 0 7px;
 }
 
+.nutrients-toggle {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	margin-top: 16px;
+	font-size: 0.78rem;
+	line-height: 1.5;
+	cursor: pointer;
+}
+
+.nutrients-toggle input {
+	width: 17px;
+	height: 17px;
+	flex-shrink: 0;
+	margin: 2px 0 0;
+	accent-color: var(--green);
+}
+
+.nutrient-details {
+	margin-top: 14px;
+}
+
+.nutrient-details h4 {
+	margin: 14px 0 8px;
+	font-size: 0.83rem;
+}
+
+.nutrient-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.nutrient-card {
+	padding: 10px 12px;
+	border-radius: 9px;
+	background: var(--background);
+	font-size: 0.72rem;
+	color: var(--muted);
+}
+
+.nutrient-card output {
+	display: block;
+	margin-top: 4px;
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+
+.vitamin-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.vitamin-table th,
+.vitamin-table td {
+	padding: 7px 0;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	font-weight: 400;
+}
+
+.vitamin-table thead th {
+	color: var(--muted);
+	font-size: 0.68rem;
+}
+
+.vitamin-table th:last-child,
+.vitamin-table td:last-child {
+	text-align: right;
+	white-space: nowrap;
+}
+
 .nutrition-source {
 	font-size: 0.68rem;
 	margin: 0;

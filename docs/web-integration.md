@@ -34,8 +34,8 @@ detector = Detector(
 | --- | --- |
 | `GET /api/health` | Статус детектора и лимиты; сервер работает и при `ready=false` |
 | `POST /api/analyze` | Multipart с единственным файлом `file`, вернуть черновик сцены |
-| `POST /api/scenes` | JSON `{"analysis_id":"UUID","masses_g":{"apple":200}}`, сохранить результат и необязательный расчет калорий; повторный запрос обновляет массу |
-| `GET /api/nutrition` | Локальный справочник калорийности USDA для четырех категорий |
+| `POST /api/scenes` | JSON `{"analysis_id":"UUID","masses_g":{"apple":200},"include_nutrients":true}`, сохранить результат, калории и выбранный расширенный расчет; оба дополнительных поля необязательны |
+| `GET /api/nutrition` | Локальный справочник USDA: калории, БЖУ, клетчатка и витамины для четырех категорий |
 | `GET /api/scenes?limit=50&offset=0` | История, ответ `items`, `total`, `limit`, `offset` |
 | `GET /api/scenes/{id}` | Одна сохраненная сцена |
 | `GET /api/images/{id}` | Соответствующее ориентированное PNG |

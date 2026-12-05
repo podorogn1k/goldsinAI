@@ -73,7 +73,7 @@ class SceneStore:
 
 		return self.document(row)
 
-	def save(self, analysis_id: str, masses_g=None):
+	def save(self, analysis_id: str, masses_g=None, include_nutrients=None):
 		with self.connection() as connection:
 			# Повторное сохранение не должно затереть расчет из параллельного запроса.
 			connection.execute("BEGIN IMMEDIATE")
@@ -86,12 +86,24 @@ class SceneStore:
 				)
 
 			scene = self.document(row)
-			if masses_g and scene["mode"] == "demo":
+			if (masses_g or include_nutrients) and scene["mode"] == "demo":
 				raise AppError(
 					422, "archived_demo", "Добавьте реальную фотографию для расчета калорий."
 				)
-			if masses_g is not None:
-				scene["nutrition"] = calculate_nutrition(masses_g, scene["counts"])
+			previous = scene["nutrition"] or {}
+			nutrients_changed = include_nutrients is not None and include_nutrients != previous.get(
+				"include_nutrients", False
+			)
+			if masses_g is not None or nutrients_changed:
+				if masses_g is None:
+					masses_g = {
+						name: item["mass_g"] for name, item in previous.get("items", {}).items()
+					}
+				if include_nutrients is None:
+					include_nutrients = previous.get("include_nutrients", False)
+				scene["nutrition"] = calculate_nutrition(
+					masses_g, scene["counts"], include_nutrients
+				)
 
 			# COALESCE сохраняет первую дату даже при повторном нажатии «Сохранить».
 			connection.execute(
