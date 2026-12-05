@@ -1,4 +1,4 @@
-"""Мост HTTP -> настоящий ML v1 Detector без загрузки Torch, весов и сети."""
+"""Мост HTTP -> настоящий ML v2 Detector без загрузки Torch, весов и сети."""
 
 import hashlib
 import io
@@ -45,21 +45,13 @@ class LocalModelDouble:
 		return [SimpleNamespace(boxes=SimpleNamespace(data=ModelRows(rows)))]
 
 
-@pytest.mark.parametrize(
-	("names", "expected_class_filter"),
-	[
-		(ml_detector.NAMES, {}),
-		(ml_detector.HOUDAS_NAMES, {"classes": [0, 1, 2, 3]}),
-	],
-	ids=["four-target-classes", "houdas-ten-class-checkpoint"],
-)
-def test_web_uses_actual_ml_v1_detector_and_records_its_configuration(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: dict, expected_class_filter: dict
+def test_web_uses_actual_ml_v2_detector_and_records_its_configuration(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
 	checkpoint = tmp_path / "checkpoint.pt"
 	checkpoint_bytes = b"local checkpoint stand-in for the bridge test"
 	checkpoint.write_bytes(checkpoint_bytes)
-	model = LocalModelDouble(dict(names))
+	model = LocalModelDouble(dict(ml_detector.NAMES))
 	loaded_paths = []
 
 	def fake_load_model(weights_path):
@@ -94,7 +86,10 @@ def test_web_uses_actual_ml_v1_detector_and_records_its_configuration(
 		assert analysis["counts"] == {"apple": 1, "banana": 1, "pear": 1, "orange": 1}
 		assert analysis["total_objects"] == 4
 		assert [(d["class_id"], d["class_name"]) for d in analysis["detections"]] == [
-			(1, "apple"), (2, "banana"), (3, "pear"), (4, "orange")
+			(1, "apple"),
+			(2, "banana"),
+			(3, "pear"),
+			(4, "orange"),
 		]
 		assert analysis["mode"] == "local"
 		expected_metadata = {
@@ -127,20 +122,50 @@ def test_web_uses_actual_ml_v1_detector_and_records_its_configuration(
 		"agnostic_nms": False,
 		"augment": False,
 		"verbose": False,
-		**expected_class_filter,
 	}
 
 
-def test_default_model_settings_match_committed_v1_release(monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize(
+	"names",
+	[
+		{**ml_detector.NAMES, 4: "grape"},
+		{0: "banana", 1: "apple", 2: "pear", 3: "orange"},
+	],
+	ids=["extra-class", "wrong-class-ids"],
+)
+def test_incompatible_checkpoint_cannot_expand_or_remap_web_classes(
+	tmp_path: Path, monkeypatch, names
+):
+	checkpoint = tmp_path / "other.pt"
+	checkpoint.write_bytes(b"checkpoint stand-in")
+	monkeypatch.setattr(ml_detector, "load_model", lambda path: LocalModelDouble(names))
+	settings = Settings(data_dir=tmp_path / "storage", weights_path=checkpoint)
+	with TestClient(create_app(settings)) as client:
+		assert client.get("/api/health").json()["detector"]["ready"] is False
+		payload = io.BytesIO()
+		Image.new("RGB", (80, 40), "green").save(payload, "PNG")
+		assert (
+			client.post(
+				"/api/analyze", files={"file": ("fruit.png", payload.getvalue(), "image/png")}
+			).status_code
+			== 503
+		)
+		assert client.get("/api/scenes").json()["total"] == 0
+
+
+def test_default_model_settings_match_committed_v2_release(monkeypatch: pytest.MonkeyPatch):
 	for name in ("GOLDSIN_WEIGHTS", "GOLDSIN_CONFIDENCE"):
 		monkeypatch.delenv(name, raising=False)
-	release = json.loads((PROJECT_ROOT / "configs" / "ml" / "release.json").read_text(encoding="utf-8"))
+	release = json.loads(
+		(PROJECT_ROOT / "configs" / "ml" / "release.json").read_text(encoding="utf-8")
+	)
 	settings = Settings.from_env()
-	assert release["tag"] == "ml-houdas-v1-test"
-	assert settings.weights_path == (
-		PROJECT_ROOT / ".model-artifacts" / release["tag"] / "best.pt"
-	).resolve()
-	assert settings.confidence_threshold == 0.45
+	assert release["tag"] == "ml-yolo11s-roboflow-v2-test-01"
+	assert (
+		settings.weights_path
+		== (PROJECT_ROOT / ".model-artifacts" / release["tag"] / "best.pt").resolve()
+	)
+	assert settings.confidence_threshold == 0.65
 
 
 @pytest.mark.parametrize("threshold", [0.0, -0.01, 1.01, float("nan"), float("inf"), -float("inf")])
@@ -170,25 +195,43 @@ def test_invalid_confidence_environment_is_rejected(monkeypatch: pytest.MonkeyPa
 		Settings.from_env()
 
 
-@pytest.mark.parametrize("case", ["valid", "corrupt-weights", "corrupt-frozen", "wrong-threshold"])
+@pytest.mark.parametrize(
+	"case", ["valid", "corrupt-weights", "corrupt-frozen", "wrong-threshold", "wrong-detector"]
+)
 def test_pinned_release_is_verified_before_loading_the_model(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ):
-	release_dir = tmp_path / "ml-houdas-v1-test"
+	release_dir = tmp_path / "ml-yolo11s-roboflow-v2-test-01"
 	release_dir.mkdir()
 	weights = release_dir / "best.pt"
 	frozen = release_dir / "frozen.json"
 	weights.write_bytes(b"checkpoint stand-in for pinned release validation")
-	frozen.write_text(json.dumps({"threshold": 0.45}), encoding="utf-8")
+	frozen.write_text(
+		json.dumps(
+			{
+				"threshold": 0.65,
+				"detector_sha256": (
+					"0" * 64
+					if case == "wrong-detector"
+					else hashlib.sha256(
+						Path(ml_detector.__file__).read_text(encoding="utf-8").encode()
+					).hexdigest()
+				),
+			}
+		),
+		encoding="utf-8",
+	)
 	pin = tmp_path / "release.json"
 	pin.write_text(
-		json.dumps({
-			"tag": release_dir.name,
-			"sha256": {
-				path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-				for path in (weights, frozen)
-			},
-		}),
+		json.dumps(
+			{
+				"tag": release_dir.name,
+				"sha256": {
+					path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+					for path in (weights, frozen)
+				},
+			}
+		),
 		encoding="utf-8",
 	)
 	monkeypatch.setattr(web_detector, "MODEL_RELEASE_DIR", release_dir)
@@ -203,7 +246,7 @@ def test_pinned_release_is_verified_before_loading_the_model(
 	settings = Settings(
 		data_dir=tmp_path / "storage",
 		weights_path=weights,
-		confidence_threshold=0.65 if case == "wrong-threshold" else 0.45,
+		confidence_threshold=0.45 if case == "wrong-threshold" else 0.65,
 	)
 	if case == "valid":
 		web_detector.verify_pinned_model(settings)
@@ -211,7 +254,7 @@ def test_pinned_release_is_verified_before_loading_the_model(
 		with pytest.raises(ValueError):
 			web_detector.verify_pinned_model(settings)
 
-	model = LocalModelDouble(dict(ml_detector.HOUDAS_NAMES))
+	model = LocalModelDouble(dict(ml_detector.NAMES))
 	loaded_paths = []
 
 	def fake_load_model(weights_path):

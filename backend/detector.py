@@ -1,11 +1,13 @@
-"""Подключение локального детектора ML v1."""
+"""Подключение локального детектора ML v2."""
 
 import hashlib
 import json
 import logging
 import os
+from pathlib import Path
 from threading import Lock
 
+from ml import detector as detector_module
 from ml.detector import Detector
 from ml.release import PIN, verify
 
@@ -24,8 +26,13 @@ def verify_pinned_model(settings):
 		verify(MODEL_RELEASE_DIR / name, pin["sha256"][name])
 
 	frozen = json.loads((MODEL_RELEASE_DIR / "frozen.json").read_text(encoding="utf-8"))
+	detector_digest = hashlib.sha256(
+		Path(detector_module.__file__).read_text(encoding="utf-8").encode()
+	).hexdigest()
+	if detector_digest != frozen["detector_sha256"]:
+		raise ValueError("ML detector source does not match the pinned release")
 	if settings.confidence_threshold != frozen["threshold"]:
-		raise ValueError(f"ML v1 requires confidence_threshold={frozen['threshold']}")
+		raise ValueError(f"ML v2 requires confidence_threshold={frozen['threshold']}")
 
 
 class DetectorRunner:
@@ -47,7 +54,9 @@ class DetectorRunner:
 			return
 
 		if not self.settings.weights_path.is_file():
-			self.message = "Веса ML v1 не найдены. Загрузите комплект модели и перезапустите приложение."
+			self.message = (
+				"Веса ML v2 не найдены. Загрузите комплект модели и перезапустите приложение."
+			)
 			return
 
 		try:

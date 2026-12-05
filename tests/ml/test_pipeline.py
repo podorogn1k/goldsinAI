@@ -8,24 +8,11 @@ from unittest.mock import patch
 from PIL import Image
 
 from ml.data import assign_series, check_limits, inspect, labels, materialize, read_manifest
-from ml.detector import Detector, HOUDAS_NAMES, NAMES, load_rgb
+from ml.detector import Detector, NAMES, load_rgb
 from ml.evaluate import average_precision, count_mae, operating_point, outcomes_for
 
 
 class DetectorTests(unittest.TestCase):
-    def test_houdas_checkpoint_keeps_public_ids(self):
-        prediction = SimpleNamespace(boxes=SimpleNamespace(
-            data=SimpleNamespace(cpu=lambda: SimpleNamespace(
-                tolist=lambda: [[1, 2, 20, 25, 0.9, 3]]))))
-        with patch("ml.detector.load_model") as load_model:
-            load_model.return_value.names = HOUDAS_NAMES
-            load_model.return_value.predict.return_value = [prediction]
-            detector = Detector("weights.pt", "cpu", 0.45)
-            result = detector.predict(Image.new("RGB", (40, 35)))
-            self.assertEqual(load_model.return_value.predict.call_args.kwargs["classes"], [0, 1, 2, 3])
-        self.assertEqual(result["detections"][0]["class_id"], 4)
-        self.assertEqual(result["detections"][0]["class_name"], "orange")
-
     def test_contract(self):
         rows = [[-1, 0, 50, 30, 0.9, 2], [0, 0, 2, 2, 0.2, 3]]
         model = SimpleNamespace(names=NAMES)
